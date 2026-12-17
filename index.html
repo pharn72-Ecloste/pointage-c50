@@ -796,7 +796,7 @@ function detectHoles(rawOnly){
       if (cnt[k] && (cnt[k] >= minCnt || k >= NB)){ med[k] = medH(hist,k*64,cnt[k]); m1[k] = medH(h1,k*64,cnt[k]); m2[k] = medH(h2,k*64,cnt[k]); }
       else { const g = gMed[Math.min(2, Math.floor(k/(GRID*GRID)))]; med[k]=g[0]; m1[k]=g[1]; m2[k]=g[2]; }
     }
-    const ad = new Uint8Array(N), dh = new Uint32Array(256); let nIn=0;
+    const ad = new Uint8Array(N), dh = new Uint32Array(256), chrom = new Uint8Array(N); let nIn=0;
     // Encre blanche dans le noir : chiffres imprimés. Plus clair que le noir local et de la
     // teinte neutre du papier clair, ce n'est pas le fond vu à travers un trou (sombre, ou coloré comme le bleu du 23/10).
     // Photos à l'oculaire du 01/11 (~3,7 px/mm, chiffres éclatants) : les « 8 » et « 9 » survivaient au nettoyage, et la
@@ -813,16 +813,23 @@ function detectHoles(rawOnly){
       const dL = gv[i]-med[k], dC = 2*Math.hypot(c1[i]-m1[k], c2[i]-m2[k]);
       let v = Math.sqrt(dL*dL + 1.4*1.4*dC*dC);
       if (INK_ON && isInk(i, k)) ink[i] = 1;
+      // v35 : dans le noir, écart surtout de couleur (fond bleu foncé vu à travers le trou, presque aussi sombre que l'encre)
+      if (k < NB){ const cls = Math.floor(k/(GRID*GRID)); if ((cls === 1 || (cls === 0 && tenBlack)) && 1.4*dC > Math.abs(dL)) chrom[i] = 1; }
       if (dL < -18 && gv[i] < 0.6*med[k]){ v = Math.max(v, 255); dark[i] = 1; }     // nettement plus sombre que le papier, même sous une lumière faible
       v = Math.min(255, v); ad[i]=v; dh[Math.round(v)]++; nIn++; }
     let acc=0, mad=0; for (let v=0;v<256;v++){ acc+=dh[v]; if (acc>=nIn/2){ mad=v; break; } }
     const T = Math.max(34, 6*mad + 12); gradRef.T = T; gradRef.tenWhite = gMed[0][0] > 128;
-    for (let i=0;i<N;i++) mask[i] = (key[i]>=0 && rr[i]<255 && ad[i]>T) ? 1 : 0;
+    // v35 : seuil abaissé à 55 % pour un pixel du noir qui s'écarte surtout par la couleur. Le 11/12, trois trous nets du
+    // noir (fond bleu marine) restaient à 31–48 pour un seuil de 54 ; le 11/10 passe de 28/30 (4 en trop) à 30/30 (0 en trop).
+    // Pas sur les photos à l'oculaire (img.field) : floues, elles y gagnaient un faux trou (01/11).
+    const lowChrom = !img.field;
+    for (let i=0;i<N;i++) mask[i] = (key[i]>=0 && rr[i]<255 && (ad[i]>T || (lowChrom && chrom[i] && ad[i] > 0.55*T))) ? 1 : 0;
     // fermeture : recolle un trou coupé par un anneau imprimé (sur l'anneau, le fond de référence est clair)
     const kc = Math.max(1, Math.round(0.6*pm));
     mask = morph(morph(mask, bw, bh, kc, false), bw, bh, kc, true);
     kk = Math.max(1, Math.round(0.2*cal_mm*pm));
   }
+  const rawMask = mask;                   // masque avant ouverture : sert à reconnaître une bande (élastique)
   // 2) ouverture : efface traits de crayon, anneaux, chiffres
   let opened = morph(morph(mask, bw, bh, kk, true), bw, bh, kk, false);
   const cellOf0 = i => { const gx = Math.floor((UX[i]+260)/GRID_C), gy = Math.floor((UY[i]+260)/GRID_C); return gx>=0&&gy>=0&&gx<GRID_N&&gy<GRID_N ? gy*GRID_N+gx : -1; };
@@ -870,7 +877,7 @@ function detectHoles(rawOnly){
   //    Ouverture visible mesurée au pied à coulisse : 5 à 8 mm pour du 9 mm, soit 0,55 à 0,9 calibre ;
   //    avec la couronne de fibres arrachées, jusqu'à 1,2 calibre.
   const aLo = Math.PI*(0.25*cal_mm*pm)**2, aHi = Math.PI*(0.6*cal_mm*pm)**2, minA = 0.45*aLo;
-  const edgeMin = Math.max(10, 0.3*gradRef.T), rejected = {bord:0, flou:0, taille:0, chiffre:0, ombre:0};
+  const edgeMin = Math.max(10, 0.3*gradRef.T);
   // touche le bord de la photo (marge de 4 mm : porte-cible, main, ombre) ou, sur une image recadrée sur le champ
   // d'une longue-vue (lvCrop), le bord du champ (3 mm)
   const touchesEdge = cp => { const mg = Math.round(4*pm);
@@ -880,9 +887,18 @@ function detectHoles(rawOnly){
     return cp.px.some(k => { const X = (k%bw + x0 + 0.5)/s - F.cx, Y = (((k/bw)|0) + y0 + 0.5)/s - F.cy;
       const rl = NA ? F.r[Math.round(((Math.atan2(Y, X) + 2*Math.PI) % (2*Math.PI)) / (2*Math.PI) * NA) % NA] : F.R;
       return Math.hypot(X, Y) > rl - m3; }); };
+  // v35 : élastique tendu en haut du carton (20/11, 11/12). Sur le masque brut, c'est une bande de plus de 150 mm de large
+  // et au moins deux fois moins haute ; un morceau qui survit au nettoyage ressemble à un trou du clair. Un vrai trou du clair
+  // peut toucher une grande tache brute (04/10, 11/10 : fond du pas de tir, 250 à 300 mm dans les deux sens), d'où la forme exigée.
+  const raw = holeHue == null ? components(rawMask, bw, bh) : null;
+  const isBand = cp => { if (!raw) return false; const rc = raw.comps[raw.lab[cp.px[0]] - 1]; if (!rc) return false;
+    const rw = (rc.maxx-rc.minx+1)/pm, rh = (rc.maxy-rc.miny+1)/pm; if (!(rw > 150 && rh < 0.5*rw)) return false;
+    let sx=0, sy=0; for (const k of cp.px){ sx += UX[k]; sy += UY[k]; } return Math.hypot(sx/cp.area, sy/cp.area) > R_BLACK + 5; };
+  const rejected = {bord:0, flou:0, taille:0, chiffre:0, ombre:0, bande:0};
   let blobs = comps.filter(cp => {
     if (cp.area < minA){ return false; }
     if (touchesEdge(cp)){ rejected.bord++; return false; }
+    if (isBand(cp)){ rejected.bande++; return false; }
     if (cp.area > 90*aHi){ rejected.taille++; return false; }
     // chiffres imprimés (1 à 9, sur les axes horizontal et vertical, au milieu de chaque zone) : un fragment de chiffre
     // peut survivre au nettoyage. Un vrai trou posé sur un chiffre est plus large et plus grand que ce fragment.
@@ -943,7 +959,10 @@ function detectHoles(rawOnly){
     let rest = nShots - blobs.length;
     // un coup de plus n'est attribué qu'à un trou nettement plus grand que ce qu'il contient déjà ;
     // le reste est passé dans un trou existant : on ne l'invente pas, on le signale
-    while (rest > 0){ let bi=-1, bv=0.35; blobs.forEach((b,i)=>{ const v = b.t/tear - b.n; if (v>bv){bv=v;bi=i;} }); if (bi<0) break; blobs[bi].n++; rest--; }
+    while (rest > 0){ let bi=-1, bv=0.35; blobs.forEach((b,i)=>{ let v = b.t/tear - b.n;
+      // v35 : deux balles côte à côte donnent un trou allongé dont l'aire seule ne suffit pas (20/11, série 2 : 16 × 8 mm)
+      if (b.n === 1 && b.len >= 1.8*b.wid && b.len >= 1.5*cal_mm) v = Math.max(v, 0.5);
+      if (v>bv){bv=v;bi=i;} }); if (bi<0) break; blobs[bi].n++; rest--; }
     missing = rest;
   }
   const holes=[];
@@ -2131,7 +2150,7 @@ async function initStore(){
     }, err => { setSync("local", "Synchro interrompue"); });
   } else {
     store = {kind:"local", sessions: ls.get("c50_seances", [])};
-    setSync("local", window.claude ? "Historique local (cet appareil)" : "Données enregistrées sur cet appareil · v34");
+    setSync("local", window.claude ? "Historique local (cet appareil)" : "Données enregistrées sur cet appareil · v35");
     renderHistory();
   }
 }
