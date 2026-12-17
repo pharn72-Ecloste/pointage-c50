@@ -489,6 +489,17 @@ centré 1,9 mm plus haut qu'avant (0,1 mm), même zone ; autres séances inchang
 Le seuil abaissé n'est réglé que sur trois séances à fond bleu (23/10, 20/11, 11/12) et une à fond sombre (11/10) : à
 surveiller sur une séance avec un autre fond. Rotation de référence (`rotRef`) non mesurée pour les deux nouvelles séances.
 
+### 13/12/2026 au banc ; essais à contre-jour (17/12)
+
+Séance du 13/12 (P320 X-Carry, 15 m, une seule photo après 15 coups, vérité = séance l1797536028628 de la sauvegarde du 17/12) :
+v35 12 sur 15 à 3 mm, 3 en trop, 142 points des deux côtés. Manqués : le trou du noir collé au « 9 » de gauche (fondu avec
+le chiffre dans le masque, effacé avec lui), un trou mince en haut du 10 blanc (vu au masque, effacé à l'ouverture), le bout
+gauche de la déchirure. La déchirure contient 6 coups ; l'appli y en met 8 pour atteindre le total, dont 5 à 3 mm d'un vrai.
+Photos à contre-jour (cible éclairée par derrière, hors du stand, sans saisie) : les trous du noir y sont très nets, ceux du blanc
+ont la teinte du papier et un trou sur un chiffre blanc est effacé comme de l'encre. Deux retouches réservées au contre-jour
+(seuil clair abaissé, chiffre gardé s'il contient du blanc saturé) gagnaient 11 trous vrais sur 6 photos, banc identique,
+mais l'utilisateur n'aura pas de contre-jour au stand : non codées. Chantier conseillé ensuite : le trou collé à un chiffre.
+
 ## Pistes d'évolution
 
 L'utilisateur a dit avoir des idées d'évolution sans les avoir encore détaillées : demande-les lui avant de

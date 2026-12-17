@@ -1,0 +1,89 @@
+{
+ "seance": "13/12/2026",
+ "source": "sauvegarde .json de l'utilisateur du 17/12/2026 (séance l1797536028628, une seule photo prise après les 15 coups), positions après ses corrections",
+ "arme": "P320 X-Carry legion",
+ "calibre": "9 mm Luger",
+ "caliberMm": 9,
+ "distanceM": 15,
+ "mun": "MAGTECH 124 GR",
+ "coupsParPhoto": [
+  15
+ ],
+ "shots": [
+  [
+   49.1,
+   42.1,
+   0
+  ],
+  [
+   -25.8,
+   16.9,
+   0
+  ],
+  [
+   22.6,
+   9.5,
+   0
+  ],
+  [
+   -3.1,
+   9.4,
+   0
+  ],
+  [
+   1.4,
+   -5.7,
+   0
+  ],
+  [
+   27.9,
+   -3.5,
+   0
+  ],
+  [
+   9.9,
+   -16.3,
+   0
+  ],
+  [
+   6.1,
+   -10.8,
+   0
+  ],
+  [
+   12.9,
+   -8.5,
+   0
+  ],
+  [
+   20.9,
+   -5.9,
+   0
+  ],
+  [
+   -38.9,
+   -25.3,
+   0
+  ],
+  [
+   -1.1,
+   -29.9,
+   0
+  ],
+  [
+   -19.2,
+   -67.5,
+   0
+  ],
+  [
+   -12.1,
+   -4,
+   0
+  ],
+  [
+   -42.1,
+   -1.7,
+   0
+  ]
+ ]
+}
