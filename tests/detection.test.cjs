@@ -75,6 +75,11 @@ const SEANCES = [
   { nom: "11/12/2026", ref: "attendu-2026-12-11.json", coups: [5, 4, 11],
     verite: "verite-2026-12-11.json", plancher: { trouves: 18, enTrop: 1 },
     photos: ["2026-12-11_photo1.jpg", "2026-12-11_photo2.jpg", "2026-12-11_photo3.jpg"] },
+  // 13/12/2026 : 15 m, P320 X-Carry, une seule photo après 15 coups. Pièges : grande déchirure dans le 10 (6 coups),
+  // trou du noir collé au « 9 » de gauche, trou mince en haut du 10 blanc.
+  { nom: "13/12/2026", ref: "attendu-2026-12-13.json", coups: [15],
+    verite: "verite-2026-12-13.json", plancher: { trouves: 12, enTrop: 3 },
+    photos: ["2026-12-13_photo1.jpg"] },
 ];
 const TOL_VERITE_MM = 3.0;   // un coup est « retrouvé » s'il est à moins de 3 mm de la position de l'utilisateur, dans la même série
 // photo recadrée de 200 px en haut -> même échelle, centre décalé de 200 px vers le haut
