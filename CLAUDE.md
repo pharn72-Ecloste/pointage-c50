@@ -30,7 +30,7 @@ pas à pas, sans jargon, et propose toujours le chemin le plus simple.
 | `sw.js` | Service worker : cache pour le fonctionnement hors ligne. |
 | `manifest.webmanifest`, `icon-*.png`, `apple-touch-icon.png` | Installation comme appli (PWA). |
 | `tests/detection.test.cjs` | Test de non-régression de la détection. |
-| `tests/photos/` | Séances réelles : 02/10/2026 (9 mm, 10 m, 3 photos), 04/10/2026 (9 mm, 25 m, 2 photos, plus deux recadrages pour le calage), DDM4 .300 BLK (25 m, 3 photos de 5 coups ; la série 1 porte les annotations au pied à coulisse de l'utilisateur), 11/10/2026 (9 mm, 25 m, 5 photos : 10 + 5 + 5 + 5 + 5 coups), 23/10/2026 (P320 X-Carry, 9 mm, 15 m, fond bleu, 6 photos de 5 coups), 01/11/2026 (9 mm, 25 m, photos prises à l'oculaire d'une longue-vue, cible à 10 noir, 5 photos d'un coup), 06/11/2026 (9 mm, 25 m, images de la caméra en mode Longue-Vue ramenées à 2600 px, cible à 10 blanc, 30 photos d'un coup), 15/11/2026 (9 mm, 25 m, photos à travers la longue-vue ramenées à 2600 px, cible à 10 blanc, fond clair derrière la cible, 9 photos pour 15 coups). |
+| `tests/photos/` | Séances réelles : 02/10/2026 (9 mm, 10 m, 3 photos), 04/10/2026 (9 mm, 25 m, 2 photos, plus deux recadrages pour le calage), DDM4 .300 BLK (25 m, 3 photos de 5 coups ; la série 1 porte les annotations au pied à coulisse de l'utilisateur), 11/10/2026 (9 mm, 25 m, 5 photos : 10 + 5 + 5 + 5 + 5 coups), 23/10/2026 (P320 X-Carry, 9 mm, 15 m, fond bleu, 6 photos de 5 coups), 01/11/2026 (9 mm, 25 m, photos prises à l'oculaire d'une longue-vue, cible à 10 noir, 5 photos d'un coup), 06/11/2026 (9 mm, 25 m, images de la caméra en mode Longue-Vue ramenées à 2600 px, cible à 10 blanc, 30 photos d'un coup), 15/11/2026 (9 mm, 25 m, photos à travers la longue-vue ramenées à 2600 px, cible à 10 blanc, fond clair derrière la cible, 9 photos pour 15 coups), 20/11/2026 (P320 X-Carry, 9 mm, 15 m, fond bleu, 3 photos de 5 coups), 11/12/2026 (P320 X-Five, 9 mm, 15 m, fond bleu foncé, 3 photos : 5 + 4 + 11 coups). |
 | `tests/direct-simule.cjs` | Direct Longue-Vue simulé sur une séance (images bruitées, caméra automatique ou figée), hors de `npm test`. |
 | `tests/direct-camera.cjs` | Direct de bout en bout avec caméra et micro simulés : délai entre un coup et son annonce, avec ou sans le bruit du coup, hors de `npm test`. |
 | `tests/attendu*.json` | Résultats de référence, vérifiés sur l'image et contre le comptage de l'utilisateur. |
@@ -45,8 +45,8 @@ puis propose la fusion.
 
 À chaque livraison :
 
-1. Incrémente le numéro de version affiché sous le titre : cherche `· v34` dans `index.html`.
-2. Incrémente le nom du cache dans `sw.js` (`pointage-c50-v34`).
+1. Incrémente le numéro de version affiché sous le titre : cherche `· v35` dans `index.html`.
+2. Incrémente le nom du cache dans `sw.js` (`pointage-c50-v35`).
 3. Dis à l'utilisateur quel numéro il doit lire sur son téléphone pour confirmer la mise à jour.
 
 Les séances sont stockées dans le `localStorage` du téléphone (`c50_seances`, `c50_settings`,
@@ -139,9 +139,9 @@ jauge (149), dont 5 coups placés dans des déchirures ; et le calage sur deux r
 
 **Banc d'essai (vérité terrain).** Pour la séance du 11/10/2026, le test compare aussi l'appli aux 30 positions
 corrigées par l'utilisateur (`tests/verite-2026-10-11.json`) : coups retrouvés à 3 mm dans la bonne série, et
-impacts en trop. Niveau de la v14 : 28 sur 30, 4 en trop. Même banc pour la séance du 23/10/2026
+impacts en trop. Niveau de la v14 : 28 sur 30, 4 en trop ; v35 : 30 sur 30, 0 en trop. Même banc pour la séance du 23/10/2026
 (`tests/verite-2026-10-23.json`) : 28 sur 30, 2 en trop depuis la v22. Et pour le 01/11/2026 (`tests/verite-2026-11-01.json`,
-photos à l'oculaire) : 5 sur 5, 1 en trop depuis la v30 (4 en trop en v27, 15 en v26). Et pour le 06/11/2026 (`tests/verite-2026-11-06.json`, 30 photos en mode Longue-Vue, saisie avec l'import par lot) : 27 sur 30, 3 en trop depuis la v30 (14 sur 30 et 19 en trop en v29) ; le coup de la série 21, passé dans un trou existant, est introuvable. 23/10 : 29 sur 30, 1 en trop depuis la v30. v31 : 06/11 27 sur 30 et 1 en trop, 01/11 5 sur 5 et 0 en trop, autres séances identiques. Et pour le 15/11/2026 (`tests/verite-2026-11-15.json`, longue-vue, fond clair, coups rangés photo par photo) : 6 sur 15, 2 en trop en v31 ; rien de juste sur les photos 1 à 4, mal cadrées. Le test vérifie aussi chaque rotation entre
+photos à l'oculaire) : 5 sur 5, 1 en trop depuis la v30 (4 en trop en v27, 15 en v26). Et pour le 06/11/2026 (`tests/verite-2026-11-06.json`, 30 photos en mode Longue-Vue, saisie avec l'import par lot) : 27 sur 30, 3 en trop depuis la v30 (14 sur 30 et 19 en trop en v29) ; le coup de la série 21, passé dans un trou existant, est introuvable. 23/10 : 29 sur 30, 1 en trop depuis la v30. v31 : 06/11 27 sur 30 et 1 en trop, 01/11 5 sur 5 et 0 en trop, autres séances identiques. Et pour le 15/11/2026 (`tests/verite-2026-11-15.json`, longue-vue, fond clair, coups rangés photo par photo) : 6 sur 15, 2 en trop en v31 ; rien de juste sur les photos 1 à 4, mal cadrées. Et pour le 20/11/2026 (`tests/verite-2026-11-20.json`) : 14 sur 15, 1 en trop en v35 (9 sur 15 et 5 en trop en v34) ; et le 11/12/2026 (`tests/verite-2026-12-11.json`) : 18 sur 20, 1 en trop (15 et 3 en v34). Le test vérifie aussi chaque rotation entre
 photos à 0,2° près contre une référence (`rotRef`) mesurée hors de l'appli sur les trois anneaux de chiffres. Attention :
 la vérité terrain hérite du recalage de l'appli du téléphone pour les coups non déplacés, elle ne juge pas la rotation. Le plancher échoue si l'on recule ; quand une
 amélioration le dépasse, relève-le. Chaque nouvelle séance avec photos et sauvegarde `.json` s'ajoute de la
@@ -169,8 +169,12 @@ réécrire la référence pour faire passer un test, c'est perdre le garde-fou.
 - Au .300 BLK, le trou visible est plus petit que l'ogive (5,6 à 7,8 mm pour 7,82 mm) : près d'un cordon,
   le comptage à l'œil peut donner un point de moins que la jauge et que l'appli.
 - Fond sombre derrière la cible : à travers un trou du visuel noir, il peut avoir la luminance du carton.
-  Le trou ne se distingue plus que par sa teinte, plus chaude, et passe sous le seuil (11/10 : deux trous
-  vus une série trop tard). Un critère de teinte essayé seul a fait pire (26 sur 30) : à régler sur plusieurs séances.
+  Le trou ne se distingue plus que par sa teinte et passait sous le seuil (11/10 : deux trous vus une série trop tard ;
+  11/12 : trois trous sur fond bleu marine jamais vus). Depuis la v35, dans le noir, un écart surtout de couleur passe à 55 % du
+  seuil (pas sur les photos à l'oculaire) : 11/10 à 30 sur 30. Réglé sur 4 séances (fond bleu ou sombre) seulement.
+- Élastique tendu en haut du carton (v35) : rejeté s'il forme sur le masque brut une bande de plus de 150 mm de large et
+  deux fois moins haute. Un élastique plus court ou en travers pourrait encore donner un faux trou.
+- Trou double allongé (v35) : découpé en deux s'il fait au moins 1,8 fois sa largeur et 1,5 calibre et qu'un coup manque.
 - La détection reste sensible à de petits écarts de calage : un décalage de quelques dixièmes de mm
   suffit à faire apparaître un fragment de chiffre ou à changer le découpage d'une déchirure.
 - Mode Longue-Vue : un seul essai réel (27/10, Samsung S21, longue-vue SV28, cible à 10 noir) : calage refusé, le

@@ -460,6 +460,35 @@ stabilise après l'impact. Non mesuré sur de vraies images.
 
 Banc d'essai (photos) : sortie de `npm test` identique à la v33. Rien n'a été essayé au stand ni sur le S21.
 
+## v35 (17/12/2026) : trous sombres du noir, élastiques, trous doubles
+
+Deux séances sur papier envoyées le 17/12 : 20/11 (P320 X-Carry, 15 m, 3 × 5 coups) et 11/12 (P320 X-Five, 15 m, 5 + 4 + 11
+coups, saisie datée du 17/12 par l'utilisateur). Fond bleu derrière la cible, élastiques tendus en haut du carton. Une troisième
+photo du 11/12 (18 h 32, autre cible, 4 trous) n'a pas de vérité saisie : elle n'est pas au banc.
+
+v34 sur ces séances : 9 sur 15 et 5 en trop ; 15 sur 20 et 3 en trop. Trois causes, vérifiées sur les images :
+- Trous du noir sur fond bleu marine : l'écart au papier vaut 31 à 48 pour un seuil de 54 (écart médian du papier 7). La
+  luminosité du fond égale presque celle de l'encre ; seule la couleur les sépare.
+- Élastique : un morceau survit au nettoyage et passe pour un trou du clair. Il prend la place d'un coup annoncé, et le trou
+  double voisin n'est plus découpé.
+- Trou double allongé (16 × 8 mm) : son aire seule (1,27 trou isolé) ne déclenchait pas le découpage.
+
+Corrections :
+- Dans le noir, un pixel dont l'écart vient surtout de la couleur (1,4 × écart de couleur > écart de luminance) passe à 55 % du
+  seuil. Pas sur les photos à l'oculaire (`img.field`) : le 01/11 y gagnait un faux trou.
+- Un candidat du clair (r > 105 mm) dont la tache du masque brut fait plus de 150 mm de large et moins de la moitié en hauteur
+  est rejeté (« bande »). Version écartée : rejeter toute tache brute de plus de 40 mm, qui perdait de vrais trous du clair
+  le 04/10 et le 11/10 (reliés dans le masque brut à une tache de 250 à 300 mm dans les deux sens).
+- Un trou long d'au moins 1,8 fois sa largeur et 1,5 calibre reçoit un deuxième coup s'il en manque.
+
+Banc : 11/10 passe à 30 sur 30 et 0 en trop (28 et 4), points égaux à ceux de l'utilisateur série par série ; 23/10 reste à 29
+sur 30 et 1 en trop, ses points de séries 2 et 6 deviennent égaux à ceux de l'utilisateur, mais le premier coup (21 ; 65) est
+centré 1,9 mm plus haut qu'avant (0,1 mm), même zone ; autres séances inchangées sur la vérité. Références réécrites : 11/10 et
+23/10 seulement. Nouvelles séances : 20/11 14 sur 15, 1 en trop (le manqué est dans la déchirure centrale, placé à 5 mm) ;
+11/12 18 sur 20, 1 en trop (deux coups notés à 2 mm l'un de l'autre dans la déchirure en haut à droite du 10, non séparables).
+Le seuil abaissé n'est réglé que sur trois séances à fond bleu (23/10, 20/11, 11/12) et une à fond sombre (11/10) : à
+surveiller sur une séance avec un autre fond. Rotation de référence (`rotRef`) non mesurée pour les deux nouvelles séances.
+
 ## Pistes d'évolution
 
 L'utilisateur a dit avoir des idées d'évolution sans les avoir encore détaillées : demande-les lui avant de

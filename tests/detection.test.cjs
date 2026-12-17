@@ -24,6 +24,10 @@
 //   Séance du 15/11/2026 ajoutée au banc (9 photos à la longue-vue, fond clair, 2+2+2+2+3+1+1+1+1 coups), vérité terrain
 //     tests/verite-2026-11-15.json rangée photo par photo. v31 : 6 sur 15, 2 en trop. Les photos 1 à 4, mal cadrées, ne
 //     donnent rien de juste (calage refusé sur la photo 2) ; les 4 coups des photos 6 à 9 sont tous retrouvés.
+// v35 : seuil abaissé dans le noir quand l'écart est surtout de couleur (hors photos à l'oculaire), élastique rejeté, trou
+//     allongé découpé en deux. 11/10 : 30 sur 30, 0 en trop (28 et 4 avant) ; autres séances du banc inchangées sur la vérité.
+//   Séances du 20/11/2026 (3 × 5 coups) et du 11/12/2026 (5 + 4 + 11 coups) ajoutées : 14 sur 15, 1 en trop ; 18 sur 20, 1 en trop
+//     (v34 : 9 sur 15, 5 en trop ; 15 sur 20, 3 en trop).
 // Rotation entre photos (v22) : chaque photo est comparée à l'angle de référence `rotRef` (°, par rapport à la photo 1,
 //   signe de l'appli), à 0,2° près. Référence mesurée hors de l'appli par corrélation angulaire de chacun des trois
 //   anneaux de chiffres (9, 8 et 7) entre la photo k et la photo 1 analysées seules ; les trois anneaux concordent à
@@ -43,7 +47,7 @@ const SEANCES = [
   { nom: "DDM4 .300 BLK", ref: "attendu-ddm4-300blk.json", cal: "7.82|blk", coups: 5, comptage: [50, 100, 149], rotRef: [null, -0.30, 0.60],
     photos: ["ddm4-300blk-25m_serie1.jpg", "ddm4-300blk-25m_serie2.jpg", "ddm4-300blk-25m_serie3.jpg"] },
   { nom: "11/10/2026", ref: "attendu-2026-10-11.json", coups: [10, 5, 5, 5, 5],
-    verite: "verite-2026-10-11.json", plancher: { trouves: 28, enTrop: 4 }, rotRef: [null, -0.97, -0.30, -0.44, -0.44],
+    verite: "verite-2026-10-11.json", plancher: { trouves: 30, enTrop: 0 }, rotRef: [null, -0.97, -0.30, -0.44, -0.44],
     photos: ["2026-10-11_serie1.jpg", "2026-10-11_serie2.jpg", "2026-10-11_serie3.jpg", "2026-10-11_serie4.jpg", "2026-10-11_serie5.jpg"] },
   { nom: "23/10/2026", ref: "attendu-2026-10-23.json", coups: [5, 5, 5, 5, 5, 5],
     verite: "verite-2026-10-23.json", plancher: { trouves: 29, enTrop: 1 }, rotRef: [null, 1.79, 1.18, 1.98, 1.54, 2.88],
@@ -61,6 +65,16 @@ const SEANCES = [
   { nom: "15/11/2026", ref: "attendu-2026-11-15.json", coups: [2, 2, 2, 2, 3, 1, 1, 1, 1],
     verite: "verite-2026-11-15.json", plancher: { trouves: 6, enTrop: 2 },
     photos: Array.from({ length: 9 }, (_, i) => `2026-11-15_photo${String(i + 1).padStart(2, "0")}.jpg`) },
+  // 20/11/2026 : 15 m, P320 X-Carry, fond bleu, 3 photos de 5 coups. Pièges : élastique en haut du carton pris pour un trou,
+  // deux trous doubles (série 1 en bas à droite du 10, série 2 à droite du 10), déchirure centrale en série 3.
+  { nom: "20/11/2026", ref: "attendu-2026-11-20.json", coups: [5, 5, 5],
+    verite: "verite-2026-11-20.json", plancher: { trouves: 14, enTrop: 1 },
+    photos: ["2026-11-20_photo1.jpg", "2026-11-20_photo2.jpg", "2026-11-20_photo3.jpg"] },
+  // 11/12/2026 : 15 m, P320 X-Five, fond bleu foncé, 5 + 4 + 11 coups (séance saisie le 17/12). Pièges : trous du noir
+  // presque aussi sombres que l'encre, élastique en haut de la photo 3, déchirure en haut à droite du 10.
+  { nom: "11/12/2026", ref: "attendu-2026-12-11.json", coups: [5, 4, 11],
+    verite: "verite-2026-12-11.json", plancher: { trouves: 18, enTrop: 1 },
+    photos: ["2026-12-11_photo1.jpg", "2026-12-11_photo2.jpg", "2026-12-11_photo3.jpg"] },
 ];
 const TOL_VERITE_MM = 3.0;   // un coup est « retrouvé » s'il est à moins de 3 mm de la position de l'utilisateur, dans la même série
 // photo recadrée de 200 px en haut -> même échelle, centre décalé de 200 px vers le haut
