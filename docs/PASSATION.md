@@ -500,6 +500,21 @@ ont la teinte du papier et un trou sur un chiffre blanc est effacé comme de l'e
 (seuil clair abaissé, chiffre gardé s'il contient du blanc saturé) gagnaient 11 trous vrais sur 6 photos, banc identique,
 mais l'utilisateur n'aura pas de contre-jour au stand : non codées. Chantier conseillé ensuite : le trou collé à un chiffre.
 
+## v36 (21/12/2026) : vitesse par photo, calage échoué, enregistrement refusé
+
+Revue complète du 21/12 (rapport : dossier du projet, `revue-2026-12-21/revue-coherence-detection-vitesse.md`).
+Vitesse : une photo de série lançait trois passes de `detectHoles`, dont deux sans effet sur le résultat (passe avant recalage,
+utile seulement au recalage de repli quand les anneaux manquent ; passe de `prepareNextSeries` refaite à l'identique). La première
+est calculée à la demande, la seconde réutilisée grâce à une empreinte (image, calage, calibre, mode), annulée quand un coup tombé
+sur un chiffre est conservé. Boucle par pixel allégée (teinte et saturation seulement en mode « Trou modèle »), `morph` réécrit.
+Mesuré sur ordinateur : photo de série 1,9 s → 1,0 s (médiane), lot du 15/11 18,3 → 12,0 s ; sortie du banc identique à la v35
+octet pour octet. Pas mesuré sur le S21 : l'import par lot affiche désormais « N séries analysées en X s ».
+Calage échoué (`calibrate()` faux) : la détection tournait quand même sur le calage de repli (image sans cible : 163 impacts,
+663 points). Elle ne tourne plus, comme pour le calage douteux. Stockage : `ls.set` avalait les erreurs, l'appli annonçait
+« Séance enregistrée » alors que rien n'était écrit ; l'enregistrement affiche maintenant une erreur et la ligne d'état avertit
+(modifier, supprimer, restaurer, importer : la ligne d'état seulement ; les réglages restent silencieux). « ≈ » ne s'allume
+plus près du centre exact (aucun cordon à r = 0).
+
 ## Pistes d'évolution
 
 L'utilisateur a dit avoir des idées d'évolution sans les avoir encore détaillées : demande-les lui avant de
