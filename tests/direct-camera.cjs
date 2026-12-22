@@ -3,7 +3,7 @@
 // Mesure le délai entre le coup et l'annonce, avec ou sans « Analyser aussitôt après le bruit d'un coup ».
 // Usage : node tests/direct-camera.cjs APP DIR PREMIERE NB SON(0|1)
 //   ex. node tests/direct-camera.cjs index.html tests/photos-06 9 4 1   (photos triées du dossier, 1re = calage)
-const path = require("path"), fs = require("fs"); const { chromium } = require("playwright");
+const path = require("path"), fs = require("fs"), { demarrer } = require("./serveur.cjs"); const { chromium } = require("playwright");
 const [APP, DIR, P0s, NBs, SONs] = process.argv.slice(2), P0 = +P0s || 1, NB = +NBs || 3, SON = SONs === "1";
 const photos = fs.readdirSync(DIR).filter(f => f.endsWith(".jpg")).sort();
 (async () => {
@@ -27,7 +27,7 @@ const photos = fs.readdirSync(DIR).filter(f => f.endsWith(".jpg")).sort();
       return cv.captureStream(15);
     };
   });
-  await p.goto("file://" + path.resolve(APP)); await p.waitForFunction(() => window.__c50 && window.__c50.state.img);
+  const srv = await demarrer(path.dirname(path.resolve(APP))); await p.goto(srv.url + path.basename(APP)); await p.waitForFunction(() => window.__c50 && window.__c50.state.img);
   const show = async i => { const b64 = fs.readFileSync(path.join(DIR, photos[i])).toString("base64");
     await p.evaluate(async b => { const im = new Image(); im.src = "data:image/jpeg;base64," + b; await im.decode(); window.__cur = im; }, b64); };
   await show(P0 - 1);
@@ -48,5 +48,5 @@ const photos = fs.readdirSync(DIR).filter(f => f.endsWith(".jpg")).sort();
   }
   const ok = res.filter(x => x != null);
   console.log(`BILAN son=${SON ? 1 : 0} : ${ok.length}/${res.length} annoncés, délai moyen ${ok.length ? (ok.reduce((a, c) => a + c, 0)/ok.length).toFixed(1) : "-"} s`, errs.length ? errs : "");
-  await b.close();
+  await b.close(); await srv.fermer();
 })();

@@ -1,0 +1,23 @@
+{
+  // Vérification des types sans compilation (v38) : TypeScript lit le JavaScript et ses commentaires JSDoc, ne produit
+  // aucun fichier. Un fichier n'est vérifié que s'il commence par // @ts-check : les modules de l'appli le seront un par
+  // un (lot 2 du plan de modernisation). Règles strictes : aucun type implicite, null vérifié, accès indexés vérifiés.
+  "compilerOptions": {
+    "allowJs": true,
+    "checkJs": false,
+    "noEmit": true,
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "noImplicitOverride": true,
+    "noFallthroughCasesInSwitch": true,
+    "exactOptionalPropertyTypes": true,
+    "useUnknownInCatchVariables": true,
+    "target": "es2024",
+    "lib": ["es2024", "dom", "dom.iterable"],
+    "module": "nodenext",
+    "moduleResolution": "nodenext",
+    "types": ["node"],
+    "skipLibCheck": true
+  },
+  "include": ["src/**/*.js", "tests/**/*.js", "tests/**/*.cjs"]
+}
