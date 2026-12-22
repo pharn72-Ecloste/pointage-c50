@@ -1,0 +1,550 @@
+// Pointage C50 : module « interface ». Code sorti tel quel de index.html en v38 (modules natifs, sans compilation).
+import { $, R_BLACK, R_X, ZONE_W, calMm, fmt, sgn, state } from "./commun.js";
+import { analyzeFliers, computeStats, scoreOf, scoreShot } from "./score.js";
+import { calibrate, getCal, imgToMm, mmToImg, rgbHSV } from "./calage.js";
+import { detectAndMerge, detectHoles, prepareNextSeries, serColor } from "./detection.js";
+import { alignToPrev, diffRefine } from "./series.js";
+import { armeCourante, armeLabel, curTireur, markPreset, saveSettings, saveTireurs, tireurs } from "./historique.js";
+import { esc } from "./donnees.js";
+import { lvCrop, lvFindOculaire } from "./longue-vue.js";
+
+// ---------- exemple synthétique ----------
+function makeSample(opt={}){
+  const W=1400, H=1500, ppm=opt.ppm||2.4, c=document.createElement("canvas"); c.width=W; c.height=H;
+  const x=c.getContext("2d");
+  const bg=x.createLinearGradient(0,0,W,H); bg.addColorStop(0,"#5f6366"); bg.addColorStop(1,"#4a4d50");
+  x.fillStyle=bg; x.fillRect(0,0,W,H);
+  x.save(); x.translate(705+(opt.dx||0),760+(opt.dy||0)); x.rotate(opt.rot!=null?opt.rot:0.018); x.scale(ppm, ppm*0.955);
+  x.fillStyle="#E3D8C0"; x.fillRect(-262,-262,524,524);
+  x.fillStyle="#7c7f81";                             // impacts : fond gris vu à travers le carton
+  const holes = opt.holes || [[2,4],[-11,9],[17,-7],[-5,-16],[9,22],[-23,-4],[28,15],[-9,31],[36,-21],[1,-3],[58,-44],[-41,63],[13,-2],[19,2]];
+  x.fillStyle="#161616"; x.beginPath(); x.arc(0,0,R_BLACK,0,Math.PI*2); x.fill();
+  for (let k=1;k<=10;k++){ const R=(11-k)*ZONE_W; x.beginPath(); x.arc(0,0,R,0,Math.PI*2);
+    x.lineWidth=0.8; x.strokeStyle = R>R_BLACK ? "#1a1a1a" : "#cfc6b2"; if (R!==R_BLACK) x.stroke(); }
+  x.beginPath(); x.arc(0,0,R_X,0,Math.PI*2); x.strokeStyle="#cfc6b2"; x.lineWidth=0.6; x.stroke();
+  x.font="600 10px Arial"; x.textAlign="center"; x.textBaseline="middle";
+  for (let k=1;k<=9;k++){ const p=(11-k)*ZONE_W-ZONE_W/2; x.fillStyle = p<R_BLACK ? "#d8cfbb" : "#1a1a1a";
+    for (const [a,b] of [[p,0],[-p,0],[0,p],[0,-p]]) x.fillText(String(k),a,b); }
+  x.fillStyle="#1a1a1a"; x.font="600 9px Arial"; x.textAlign="left"; x.fillText("C 50", -250, -250);
+  for (const [hx,hy] of holes){ x.beginPath(); x.arc(hx,-hy,4.5,0,Math.PI*2); x.fillStyle=opt.holeC||"#7d8083"; x.fill();
+    x.lineWidth=0.7; x.strokeStyle="rgba(150,140,125,.8)"; x.stroke(); }
+  x.restore();
+  const lg=x.createRadialGradient(350,300,50,700,750,1100); lg.addColorStop(0,"rgba(255,255,240,.10)"); lg.addColorStop(1,"rgba(0,0,0,.14)");
+  x.fillStyle=lg; x.fillRect(0,0,W,H);
+  const id=x.getImageData(0,0,W,H), d=id.data; let seed=7;
+  for (let i=0;i<d.length;i+=4){ seed=(seed*16807)%2147483647; const n=(seed/2147483647-0.5)*14; d[i]+=n; d[i+1]+=n; d[i+2]+=n; }
+  x.putImageData(id,0,0);
+  return c;
+}
+
+// ---------- canvas / vue ----------
+const cv = $("cv"), ctx = cv.getContext("2d"), stage = $("stage");
+let dpr = 1;
+function resize(){
+  dpr = window.devicePixelRatio || 1;
+  const r = stage.getBoundingClientRect();
+  cv.width = Math.round(r.width*dpr); cv.height = Math.round(r.height*dpr);
+  render();
+}
+function fit(){
+  if (!state.img) return;
+  const r = stage.getBoundingClientRect(), cal = getCal();
+  let bx=0, by=0, bw=state.img.width, bh=state.img.height;
+  if (cal){ // cadre sur la carte (±260 mm)
+    const pts = [[-265,-265],[265,-265],[265,265],[-265,265]].map(([a,b])=>mmToImg(cal,a,b));
+    const xs=pts.map(p=>p.x), ys=pts.map(p=>p.y);
+    bx=Math.max(0,Math.min(...xs)); by=Math.max(0,Math.min(...ys));
+    bw=Math.min(state.img.width,Math.max(...xs))-bx; bh=Math.min(state.img.height,Math.max(...ys))-by;
+  }
+  const s = Math.min(r.width/bw, r.height/bh)*0.96;
+  state.view = {s, ox: r.width/2 - (bx+bw/2)*s, oy: r.height/2 - (by+bh/2)*s};
+  render();
+}
+function zoomAt(f, sx, sy){
+  const v = state.view, ns = Math.max(0.02, Math.min(40, v.s*f));
+  v.ox = sx - (sx - v.ox)*ns/v.s; v.oy = sy - (sy - v.oy)*ns/v.s; v.s = ns; render();
+}
+const toScreen = p => ({x: p.x*state.view.s + state.view.ox, y: p.y*state.view.s + state.view.oy});
+const toImg = (sx, sy) => ({x: (sx-state.view.ox)/state.view.s, y: (sy-state.view.oy)/state.view.s});
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+
+function currentShots(){
+  const cal = getCal(); if (!cal) return [];
+  return state.holes.map(h => { const m = imgToMm(cal, h.x, h.y); if (h.o != null) m.o = h.o; return m; });
+}
+
+// revue d'un lot (v29) : seuls les impacts de la série affichée sont en couleur, les plus anciens en gris
+const holeColor = h => lot && !lot.running && (h.s||0) < state.curSeries ? "rgba(190,190,190,.75)" : serColor(h.s);
+function render(){
+  ctx.setTransform(1,0,0,1,0,0); ctx.clearRect(0,0,cv.width,cv.height);
+  if (!state.img) return;
+  const v = state.view;
+  ctx.setTransform(dpr*v.s,0,0,dpr*v.s,dpr*v.ox,dpr*v.oy);
+  ctx.imageSmoothingQuality = "high";
+  ctx.drawImage(state.img, 0, 0);
+  const cal = getCal(); if (!cal) return;
+  const acc = "#FF6B2C", calC = "rgba(255,214,10,.9)";
+  const cal_mm = calMm();
+  // anneaux et impacts : tracés en pixels image, en passant chaque point par le calage (perspective comprise)
+  ctx.save();
+  const lw = 1/v.s, P = (x,y) => mmToImg(cal, x, y);
+  const poly = (fn, n=72) => { ctx.beginPath(); for (let i=0;i<=n;i++){ const t=i/n*Math.PI*2, q=fn(t), p=P(q[0],q[1]); if(i) ctx.lineTo(p.x,p.y); else ctx.moveTo(p.x,p.y); } };
+  const disc = (x,y,r) => { const p=P(x,y); ctx.beginPath(); ctx.arc(p.x,p.y,r*cal.pxmm,0,Math.PI*2); };
+  const seg = (a,b) => { const p=P(a.x,a.y), q=P(b.x,b.y); ctx.beginPath(); ctx.moveTo(p.x,p.y); ctx.lineTo(q.x,q.y); };
+  const showRings = state.mode === "calib";
+  ctx.strokeStyle = calC;
+  for (let k=1;k<=10;k++){ const R=(11-k)*ZONE_W; if (!showRings && R!==R_BLACK && R!==ZONE_W) continue;
+    poly(t => [R*Math.cos(t), R*Math.sin(t)]); ctx.lineWidth = (R===R_BLACK?1.6:0.8)*lw; ctx.setLineDash(R===R_BLACK?[]:[4*lw,4*lw]); ctx.stroke(); }
+  ctx.setLineDash([]);
+  // impacts
+  const shots = currentShots(), st = computeStats(shots, cal_mm, +$("fDist").value);
+  ctx.lineWidth = 2*lw;
+  state.holes.forEach((h,i) => { const u = shots[i]; disc(u.x, u.y, cal_mm/2);
+    ctx.strokeStyle = holeColor(h); ctx.setLineDash(h.split || h.est ? [4*lw,3*lw] : []); ctx.stroke(); });
+  ctx.setLineDash([]);
+  const fa = analyzeFliers(shots, cal_mm, +$("fDist").value, $("fHand").value);
+  if (st.n >= 2 && st.esI != null){ // écart : segment entre les deux impacts les plus éloignés
+    seg(shots[st.esI], shots[st.esJ]); ctx.strokeStyle="rgba(255,255,255,.85)"; ctx.lineWidth=1.2*lw; ctx.setLineDash([3*lw,3*lw]); ctx.stroke(); ctx.setLineDash([]);
+  }
+  if (fa){
+    poly(t => [fa.core.mx + fa.lim*Math.cos(t), fa.core.my + fa.lim*Math.sin(t)]); ctx.strokeStyle="rgba(255,80,80,.55)"; ctx.lineWidth=1*lw; ctx.setLineDash([2*lw,4*lw]); ctx.stroke(); ctx.setLineDash([]);
+    fa.fliers.forEach(f => { const p = shots[f.i];
+      seg({x:fa.core.mx, y:fa.core.my}, p); ctx.strokeStyle="#FF5050"; ctx.lineWidth=1.5*lw; ctx.stroke();
+      disc(p.x, p.y, cal_mm/2); ctx.lineWidth=3*lw; ctx.stroke(); });   // même diamètre que l'ogive : un cercle plus grand ferait croire que l'impact touche le cordon
+  }
+  if (st.n >= 2){ // ellipse 1σ et PMI
+    poly(t => [st.mx + st.sdx*Math.cos(t), st.my + st.sdy*Math.sin(t)]);
+    ctx.strokeStyle = acc; ctx.lineWidth = 1.5*lw; ctx.setLineDash([6*lw,4*lw]); ctx.stroke(); ctx.setLineDash([]);
+  }
+  ctx.restore();
+  // repères en espace écran
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+  ctx.font = "600 11px 'IBM Plex Mono', monospace"; ctx.textAlign="center"; ctx.textBaseline="middle";
+  // v28 : en mode séries, le numéro de série suit celui de l'impact (« 12·s5 ») : les 8 couleurs reviennent dès la série 9
+  const multi = state.holes.some(h => (h.s||0) > 0);
+  state.holes.forEach((h,i) => { const p = toScreen(h), rr = Math.max(7, cal_mm/2*cal.pxmm*v.s);
+    const txt = multi ? `${i+1}·s${(h.s||0)+1}` : String(i+1), w = Math.max(18, ctx.measureText(txt).width + 6);
+    ctx.fillStyle="rgba(0,0,0,.65)"; ctx.fillRect(p.x+rr+1, p.y-rr-8, w, 14);
+    ctx.fillStyle=holeColor(h); ctx.fillText(txt, p.x+rr+1+w/2, p.y-rr-1); });
+  if (st.n >= 1){ const p = toScreen(mmToImg(cal, st.mx, st.my));
+    ctx.strokeStyle=acc; ctx.lineWidth=2.5; ctx.beginPath(); ctx.moveTo(p.x-10,p.y); ctx.lineTo(p.x+10,p.y); ctx.moveTo(p.x,p.y-10); ctx.lineTo(p.x,p.y+10); ctx.stroke(); }
+  const c0 = toScreen({x:cal.cx, y:cal.cy});
+  ctx.strokeStyle=calC; ctx.lineWidth=1; ctx.beginPath(); ctx.moveTo(c0.x-6,c0.y); ctx.lineTo(c0.x+6,c0.y); ctx.moveTo(c0.x,c0.y-6); ctx.lineTo(c0.x,c0.y+6); ctx.stroke();
+  if (state.mode === "calib"){
+    for (const k of ["t","r","b","l"]){ const p = toScreen(state.handles[k]);
+      ctx.fillStyle="rgba(0,0,0,.5)"; ctx.fillRect(p.x-9,p.y-9,18,18);
+      ctx.strokeStyle=calC; ctx.lineWidth=2; ctx.strokeRect(p.x-8,p.y-8,16,16); }
+  }
+}
+
+// ---------- interactions ----------
+const ptrs = new Map(); let gesture = null;
+function pos(e){ const r = cv.getBoundingClientRect(); return {x: e.clientX-r.left, y: e.clientY-r.top}; }
+function pushUndo(){ state.undo.push(JSON.stringify({holes:state.holes, handles:state.handles, persp:state.persp||[0,0]})); if (state.undo.length>60) state.undo.shift(); $("bUndo").disabled=false; }
+function nearestHole(p, maxD){
+  let bi=-1, bd=maxD; state.holes.forEach((h,i)=>{ const s=toScreen(h), d=Math.hypot(s.x-p.x,s.y-p.y); if(d<bd){bd=d;bi=i;} }); return bi;
+}
+function holeHitR(){ const cal=getCal(); return Math.max(18, cal ? calMm()/2*cal.pxmm*state.view.s + 6 : 18); }
+cv.addEventListener("pointerdown", e => {
+  if (!state.img) return; cv.setPointerCapture(e.pointerId);
+  const p = pos(e); ptrs.set(e.pointerId, p);
+  if (ptrs.size === 2){
+    const [a,b] = [...ptrs.values()];
+    gesture = {type:"pinch", d0: Math.hypot(a.x-b.x,a.y-b.y), m0:{x:(a.x+b.x)/2,y:(a.y+b.y)/2}, v0:{...state.view}};
+    return;
+  }
+  gesture = {type:"pan", start:p, last:p, moved:false, t:Date.now()};
+  if (state.mode === "calib"){
+    for (const k of ["t","r","b","l"]){ const s = toScreen(state.handles[k]); if (Math.hypot(s.x-p.x,s.y-p.y) < 22){ pushUndo(); gesture = {type:"handle", k, start:p, moved:false}; break; } }
+  } else if (state.mode === "move"){
+    const i = nearestHole(p, holeHitR()); if (i>=0){ pushUndo(); gesture = {type:"hole", i, start:p, moved:false}; }
+  }
+});
+cv.addEventListener("pointermove", e => {
+  if (!ptrs.has(e.pointerId) || !gesture) return;
+  const p = pos(e); ptrs.set(e.pointerId, p);
+  if (gesture.type === "pinch" && ptrs.size >= 2){
+    const [a,b] = [...ptrs.values()], d = Math.hypot(a.x-b.x,a.y-b.y), m = {x:(a.x+b.x)/2,y:(a.y+b.y)/2};
+    const v0 = gesture.v0, ns = Math.max(0.02, Math.min(40, v0.s*d/gesture.d0));
+    const ix = (gesture.m0.x - v0.ox)/v0.s, iy = (gesture.m0.y - v0.oy)/v0.s;
+    state.view = {s:ns, ox: m.x - ix*ns, oy: m.y - iy*ns}; render(); return;
+  }
+  if (Math.hypot(p.x-gesture.start.x, p.y-gesture.start.y) > 6) gesture.moved = true;
+  if (gesture.type === "pan" && gesture.moved){ state.view.ox += p.x-gesture.last.x; state.view.oy += p.y-gesture.last.y; gesture.last = p; render(); }
+  else if (gesture.type === "handle"){ state.handles[gesture.k] = toImg(p.x, p.y); render(); }
+  else if (gesture.type === "hole" && gesture.moved){ const q = toImg(p.x,p.y); state.holes[gesture.i] = {...state.holes[gesture.i], x:q.x, y:q.y, split:false, est:false, diff:false}; render(); }   // déplacé par l'utilisateur : plus estimé
+  if (gesture.type === "pan") gesture.last = p;
+});
+function endPtr(e){
+  if (!ptrs.has(e.pointerId)) return;
+  const p = pos(e); ptrs.delete(e.pointerId);
+  if (!gesture) return;
+  if (gesture.type === "pinch"){ if (ptrs.size === 0) gesture = null; return; }
+  const g = gesture; gesture = null;
+  if (g.type === "handle" || g.type === "hole"){ if (!g.moved) state.undo.pop(); refresh(); return; }
+  if (g.type === "pan" && !g.moved){
+    const q = toImg(p.x, p.y);
+    if (state.mode === "add"){ pushUndo(); const sv = $("fAddSer").value; state.holes.push({x:q.x, y:q.y, s: sv === "" ? state.curSeries : +sv, manual:true}); refresh(); }
+    else if (state.mode === "pick"){ sampleHue(q); }
+    else if (state.mode === "del"){ const i = nearestHole(p, holeHitR()); if (i>=0){ pushUndo(); state.holes.splice(i,1); refresh(); } }
+  }
+}
+cv.addEventListener("pointerup", endPtr); cv.addEventListener("pointercancel", endPtr);
+cv.addEventListener("wheel", e => { e.preventDefault(); const p = pos(e); zoomAt(Math.exp(-e.deltaY*0.0015), p.x, p.y); }, {passive:false});
+$("zin").onclick = () => { const r=stage.getBoundingClientRect(); zoomAt(1.4, r.width/2, r.height/2); };
+$("zout").onclick = () => { const r=stage.getBoundingClientRect(); zoomAt(1/1.4, r.width/2, r.height/2); };
+$("zfit").onclick = fit;
+
+const CAL_DOUTE = "<b>Calage douteux :</b> les anneaux de la cible n'ont pas été retrouvés. ";
+const HINTS = {
+  calib: "<b>Calibrer :</b> fais glisser les 4 carrés jaunes sur le bord du visuel noir (haut, droite, bas, gauche). Les anneaux jaunes doivent recouvrir ceux de la cible.",
+  add: "<b>Ajouter :</b> touche le centre d'un trou oublié. Pince ou molette pour zoomer, glisse pour te déplacer.",
+  del: "<b>Supprimer :</b> touche un cercle bleu pour retirer une fausse détection.",
+  move: "<b>Déplacer :</b> fais glisser un cercle bleu pour le recentrer sur son trou.",
+  pick: "<b>Trou modèle :</b> touche l'intérieur d'un trou bien net. L'appli cherchera tous les trous qui laissent voir la même couleur. À n'utiliser que si la détection automatique se trompe."
+};
+function setMode(m){
+  state.mode = m;
+  document.querySelectorAll("#modes button").forEach(b => b.setAttribute("aria-pressed", b.dataset.mode===m));
+  $("hint").innerHTML = HINTS[m]; render();
+}
+document.querySelectorAll("#modes button").forEach(b => b.onclick = () => setMode(b.dataset.mode));
+
+function sampleHue(q){
+  const cal = getCal(); if (!cal) return;
+  const rad = Math.max(3, 2.5*cal.pxmm), x0 = Math.max(0, Math.round(q.x-rad)), y0 = Math.max(0, Math.round(q.y-rad));
+  const w = Math.min(state.img.width-x0, Math.round(2*rad)), h = Math.min(state.img.height-y0, Math.round(2*rad));
+  if (w<1||h<1) return;
+  const d = state.img.getContext("2d").getImageData(x0,y0,w,h).data; let sx=0, sy=0, n=0;
+  for (let j=0;j<d.length;j+=4){ const [hh,ss,vv] = rgbHSV(d[j],d[j+1],d[j+2]); if (ss>0.25 && vv>0.1 && vv<0.9){ sx+=Math.cos(hh*Math.PI/180)*ss; sy+=Math.sin(hh*Math.PI/180)*ss; n++; } }
+  if (n < 5){ $("hint").innerHTML = "<b>Pas de couleur nette ici.</b> Touche le centre d'un trou où le fond est bien visible, ou passe en détection par contraste (fond gris ou blanc)."; return; }
+  state.holeHue = ((Math.atan2(sy,sx)*180/Math.PI)+360)%360;
+  pushUndo(); state.holes = detectAndMerge(); setMode("add"); refresh();
+}
+$("bPick").onclick = () => {
+  if (state.holeHue != null){ state.holeHue = null; pushUndo(); state.holes = detectAndMerge(); setMode("add"); refresh(); return; }   // retour à la détection automatique
+  if (state.mode === "pick") setMode("add"); else setMode("pick");
+};
+$("fShots").addEventListener("change", () => { if (!state.img) return; pushUndo(); state.holes = detectAndMerge(); refresh(); });
+$("bUndo").onclick = () => { const s = state.undo.pop(); if (s){ const o = JSON.parse(s); state.holes=o.holes; state.handles=o.handles; state.persp=o.persp||[0,0]; } $("bUndo").disabled = !state.undo.length; refresh(); };
+$("bClear").onclick = () => { if (!state.holes.length) return; pushUndo(); state.holes = []; refresh(); };
+$("bDetect").onclick = () => { pushUndo(); state.holes = detectAndMerge(); refresh(); };
+$("bAutoCal").onclick = () => { pushUndo(); const ok = calibrate(); if (!ok || state.calSuspect) setMode("calib"); fit(); refresh(); if (ok && state.calSuspect) $("hint").innerHTML = CAL_DOUTE + HINTS.calib; };
+
+// photo → zone de dessin prête pour l'analyse. Toujours le même résultat pour un même fichier : la revue d'un lot
+// (v29) redécode la photo d'une série au lieu de garder 30 images en mémoire.
+function decodeFile(file){
+  return new Promise((ok, ko) => {
+    const url = URL.createObjectURL(file), im = new Image();
+    im.onload = () => {
+      const MAXS = 2600, s = Math.min(1, MAXS/Math.max(im.naturalWidth, im.naturalHeight));
+      const c = document.createElement("canvas"); c.width = Math.round(im.naturalWidth*s); c.height = Math.round(im.naturalHeight*s);
+      c.getContext("2d").drawImage(im, 0, 0, c.width, c.height); URL.revokeObjectURL(url);
+      // photo prise à l'oculaire d'une longue-vue : le noir autour du champ est repeint couleur papier, comme en mode direct
+      // (01/11 : faux trous le long du bord sombre du champ). Une photo ordinaire n'est pas touchée (aucune du banc).
+      const oc = lvFindOculaire(c);
+      ok(oc ? lvCrop(c, oc) : c);
+    };
+    im.onerror = () => { URL.revokeObjectURL(url); ko(new Error("illisible")); };
+    im.src = url;
+  });
+}
+function loadFile(file, next){
+  if (!file || occupe()) return;
+  lastFileSig = fileSig(file);
+  if (!next) lotEnd();
+  decodeFile(file).then(c => setImage(c, false, next), () => { $("hint").innerHTML = "<b>Image illisible.</b> Essaie un JPEG ou un PNG."; });
+}
+
+// ---------- import d'une séance par lot (v29) ----------
+// Toutes les photos d'une séance d'un coup, une par série : rangées par numéro de fichier (1000008984, 8985…) ou, à
+// défaut, par date, puis analysées l'une après l'autre comme avec « Photo série suivante ». La revue montre ensuite
+// chaque série sur sa propre photo : impacts de la série en couleur, anciens en gris ; on corrige, puis on passe à la
+// suivante. Les photos ne sont gardées que le temps de la séance (fichiers, redécodés à la demande) ; la sauvegarde ne
+// garde que les impacts, comme avant. Corriger une série ne recalcule pas les suivantes.
+let lot = null;   // {items:[{file, url, coups, cal, found, doute}], k, master, hidden, running}
+const numOf = f => { const m = f.name.replace(/\.[^.]*$/, "").match(/(\d+)(?!.*\d)/); return m ? +m[1] : null; };
+function lotSort(files){
+  const nums = files.map(numOf), parNum = nums.every(n => n != null) && new Set(nums).size === nums.length;
+  const items = files.map(f => ({file: f, coups: 1}));
+  items.sort(parNum ? (a, b) => numOf(a.file) - numOf(b.file) : (a, b) => a.file.lastModified - b.file.lastModified || a.file.name.localeCompare(b.file.name));
+  return {items, ordre: parNum ? "rangées par numéro de fichier" : "rangées par date de prise de vue"};
+}
+function lotEnd(){
+  if (lot) lot.items.forEach(it => { if (it.url) URL.revokeObjectURL(it.url); });
+  lot = null; $("lotBox").hidden = true; $("lotNav").hidden = true; $("bNext").hidden = false; $("bDetect").disabled = false;
+}
+function lotRenderList(){
+  const n = lot.items.length;
+  $("lotTitle").textContent = `${n} photo${n>1?"s":""}, une par série`;
+  $("lotGo").textContent = `Analyser les ${n} photo${n>1?"s":""}`; $("lotGo").disabled = !n || lot.running;
+  $("lotList").innerHTML = lot.items.map((it, i) => { if (!it.url) it.url = URL.createObjectURL(it.file);
+    const d = new Date(it.file.lastModified), hh = String(d.getHours()).padStart(2,"0") + ":" + String(d.getMinutes()).padStart(2,"0");
+    return `<div class="lotrow"><b style="width:26px">${i+1}</b><img src="${it.url}" loading="lazy" decoding="async" alt=""><span class="nm" title="${esc(it.file.name)}">${esc(it.file.name.length > 14 ? "…" + it.file.name.slice(-12) : it.file.name)} · ${hh}</span>`
+      + `<label>coups <input type="number" min="0" step="1" value="${it.coups}" data-c="${i}"></label>`
+      + `<button class="btn ghost" data-up="${i}" ${i?"":"disabled"} aria-label="Monter">↑</button><button class="btn ghost" data-dn="${i}" ${i<n-1?"":"disabled"} aria-label="Descendre">↓</button><button class="btn ghost" data-rm="${i}" aria-label="Retirer">✕</button></div>`; }).join("");
+}
+$("fileLot").onchange = e => { const files = [...e.target.files]; e.target.value = ""; if (!files.length || occupe()) return;
+  lotEnd(); const {items, ordre} = lotSort(files); lot = {items, k: 0, master: [], hidden: []};
+  $("lotOrder").textContent = `(${ordre} : vérifie l'ordre, retire les doublons, indique les coups de chaque photo)`;
+  $("lotAll").value = Math.max(0, Math.round(+$("fShots").value) || 1); lot.items.forEach(it => it.coups = +$("lotAll").value);
+  $("lotProg").textContent = ""; $("lotBox").hidden = false; lotRenderList(); };
+$("lotList").addEventListener("input", e => { const i = e.target.dataset.c; if (i != null && lot) lot.items[+i].coups = Math.max(0, Math.round(+e.target.value) || 0); });
+$("lotList").addEventListener("click", e => { if (!lot || lot.running) return; const b = e.target.closest("button"); if (!b) return; const it = lot.items;
+  if (b.dataset.up != null){ const i = +b.dataset.up; [it[i-1], it[i]] = [it[i], it[i-1]]; }
+  else if (b.dataset.dn != null){ const i = +b.dataset.dn; [it[i+1], it[i]] = [it[i], it[i+1]]; }
+  else if (b.dataset.rm != null){ const [x] = it.splice(+b.dataset.rm, 1); if (x.url) URL.revokeObjectURL(x.url); }
+  lotRenderList(); });
+$("lotAllOk").onclick = () => { if (!lot) return; const v = Math.max(0, Math.round(+$("lotAll").value) || 0); lot.items.forEach(it => it.coups = v); lotRenderList(); };
+$("lotNo").onclick = () => { if (lot && !lot.running) lotEnd(); };
+const tick = () => new Promise(r => setTimeout(r, 30));
+// v37 : pendant l'analyse d'un lot, l'onglet Analyse est verrouillé (seul le cadre du lot reste actif). Avant, « Photo série
+// suivante », une autre photo ou « Enregistrer » touchés pendant l'analyse remplaçaient l'état en cours : l'import plantait et
+// mélangeait deux cibles, ou une séance incomplète était enregistrée.
+const occupe = () => !!(lot && lot.running);
+function verrou(on){ $("view-an").classList.toggle("occupe", on); $("bLvCal").classList.toggle("occupe", on); }
+["click", "pointerdown", "drop", "dragover"].forEach(t => document.addEventListener(t, e => {
+  if (!occupe() || !e.target.closest || e.target.closest("#lotBox") || !e.target.closest("#view-an, #bLvCal")) return;
+  e.preventDefault(); e.stopPropagation();
+}, true));
+const calCopy = () => ({handles: JSON.parse(JSON.stringify(state.handles)), persp: (state.persp || [0,0]).slice(),
+  calInfo: state.calInfo, calSuspect: state.calSuspect, lastDetect: state.lastDetect});
+$("lotGo").onclick = async () => {
+  if (!lot || lot.running || !lot.items.length) return;
+  lot.running = true; $("lotGo").disabled = true; photoSnap = null; verrou(true);
+  const fs0 = $("fShots").value, its = lot.items, tLot = performance.now();   // v36 : chrono de l'import, affiché à la fin
+  try {
+    for (let i = 0; i < its.length; i++){
+      $("lotProg").textContent = `Analyse de la photo ${i+1} sur ${its.length}…`; await tick();
+      $("fShots").value = String(its[i].coups);
+      const c = await decodeFile(its[i].file);
+      if (i && !prepareNextSeries()){ $("lotProg").textContent = `Arrêt à la photo ${i+1} : la photo précédente n'est pas calée. Recale-la puis recommence.`; its.length = i; break; }
+      setImage(c, false, i > 0);
+      its[i].cal = calCopy(); its[i].doute = !getCal() || !!state.calSuspect;
+      its[i].ring = state.ringRef && state.ringRef.img === state.img ? state.ringRef : null;   // anneaux bruts de cette photo
+      its[i].found = state.holes.filter(h => (h.s||0) === state.curSeries && !h.est).length;   // estimés exclus : à vérifier
+    }
+  } catch(err){ $("lotProg").textContent = "Une photo est illisible : retire-la de la liste."; lot.running = false; $("lotGo").disabled = false; verrou(false); return; }
+  $("fShots").value = fs0; lot.running = false; verrou(false);
+  lot.k = its.length - 1; lot.hidden = []; $("lotBox").hidden = true;
+  lotShowNav(); refresh(); $("fAddSer").value = String(lot.k);
+  $("hint").innerHTML = `<b>${its.length} séries analysées en ${((performance.now() - tLot)/1000).toFixed(1).replace(".", ",")} s.</b> Passe-les en revue avec ◀ ▶ : chaque série s'affiche sur sa photo, les impacts plus anciens en gris. Le signe ⚠ marque une série où le nombre de trous trouvés diffère des coups annoncés.`;
+};
+// impacts de la vue courante (séries ≤ k, sur la photo k) → repère de la cible (mm), puis réunis avec les séries cachées
+function lotStash(){
+  const cal = getCal(); if (!lot || !cal) return;
+  lot.items[lot.k].cal = calCopy();
+  lot.master = state.holes.map(h => ({...h, mm: imgToMm(cal, h.x, h.y)})).concat(lot.hidden);
+}
+async function lotShow(k){
+  if (!lot || k < 0 || k >= lot.items.length || lot.running) return;
+  lotStash(); lot.running = true;
+  try {
+    const it = lot.items[k], c = await decodeFile(it.file);
+    state.img = c; state.sample = false; state.handles = JSON.parse(JSON.stringify(it.cal.handles)); state.persp = it.cal.persp.slice();
+    state.calInfo = it.cal.calInfo; state.calSuspect = it.cal.calSuspect; state.lastDetect = it.cal.lastDetect;
+    // v30 : la photo est redécodée, donc un nouvel objet ; sans cela « Photo série suivante » relevait les anneaux sur le
+    // calage recalé au lieu du calage brut, et la rotation s'égarait (23/10 : 3,22° au lieu de 2,86°).
+    state.ringRef = it.ring ? {...it.ring, img: c} : null;
+    const cal = getCal(), toImg = h => { const p = mmToImg(cal, h.mm.x, h.mm.y), o = {...h, x: p.x, y: p.y}; delete o.mm; return o; };
+    state.holes = lot.master.filter(h => (h.s||0) <= k).map(toImg);
+    lot.hidden = lot.master.filter(h => (h.s||0) > k);
+    lot.k = k; state.curSeries = k; state.undo = []; $("bUndo").disabled = true;
+    $("fShots").value = String(it.coups);
+    fit(); setMode(it.doute ? "calib" : "add");
+    if (it.doute) $("hint").innerHTML = CAL_DOUTE + HINTS.calib;
+  } finally { lot.running = false; }
+  lotShowNav(); refresh(); $("fAddSer").value = String(k);   // un impact ajouté va dans la série affichée
+}
+function lotShowNav(){
+  const n = lot.items.length, k = lot.k, it = lot.items[k];
+  $("lotNav").hidden = false; $("lotPrev").disabled = k === 0; $("lotNext").disabled = k === n-1;
+  $("lotLbl").textContent = `Série ${k+1} / ${n}`;
+  const nb = state.holes.filter(h => (h.s||0) === k).length, ne = state.holes.filter(h => (h.s||0) === k && h.est).length;
+  it.found = nb - ne;                     // un impact estimé (pointillé) reste « à vérifier » tant qu'il n'est pas déplacé
+  $("lotInfo").innerHTML = `${esc(it.file.name)} · ${nb} impact${nb>1?"s":""}${ne ? ` dont ${ne} estimé${ne>1?"s":""}` : ""} pour ${it.coups} coup${it.coups>1?"s":""} annoncé${it.coups>1?"s":""}`
+    + (it.doute ? ` · <span class="warn">⚠ calage douteux</span>` : it.found !== it.coups ? ` · <span class="warn">⚠ à vérifier</span>` : "")
+    + ` · ${lot.items.filter(x => x.found !== x.coups || x.doute).length} série(s) sur ${n} à vérifier après l'analyse`;
+  $("badge").hidden = false; $("badge").textContent = `Série ${k+1}`;
+  $("bNext").hidden = k !== n-1;          // une photo de plus ne s'ajoute qu'après la dernière série
+  $("bDetect").disabled = k !== n-1;      // la détection compare à la photo précédente : seule la dernière série a la bonne
+  $("bPrevPhoto").hidden = true;
+}
+$("lotPrev").onclick = () => lot && lotShow(lot.k - 1);
+$("lotNext").onclick = () => lot && lotShow(lot.k + 1);
+$("fShots").addEventListener("input", () => { if (lot && !lot.running && lot.items[lot.k]){ lot.items[lot.k].coups = Math.max(0, Math.round(+$("fShots").value) || 0); lotShowNav(); } });
+// « Annuler la dernière photo » (v28) : avant chaque « Photo série suivante », l'état de l'onglet est copié (photo,
+// impacts, calage, mémoire « déjà troué ») ; le bouton le remet, et la série ajoutée disparaît avec sa photo. Le 06/11,
+// une même photo importée deux fois avait laissé une série vide qu'on ne pouvait plus retirer. Un seul niveau : chaque
+// copie garde une image de plusieurs Mo.
+let photoSnap = null, lastFileSig = null, nextFromFile = null;
+const fileSig = f => f ? `${f.name}|${f.size}|${f.lastModified}` : null;
+function snapPhoto(){ return Object.assign({}, state, {view: {...state.view}, undo: [], holes: state.holes.map(h => ({...h})),
+  handles: state.handles ? JSON.parse(JSON.stringify(state.handles)) : state.handles, persp: state.persp ? state.persp.slice() : state.persp,
+  inkGrid: state.inkGrid ? state.inkGrid.slice() : state.inkGrid, fileSig: lastFileSig}); }
+function restorePhoto(){
+  if (!photoSnap) return;
+  const snap = photoSnap, n = (state.curSeries||0) + 1; photoSnap = null;
+  Object.keys(state).forEach(k => { if (!(k in snap)) delete state[k]; }); Object.assign(state, snap);
+  lastFileSig = snap.fileSig; delete state.fileSig; $("bUndo").disabled = true; $("bPrevPhoto").hidden = true;
+  $("badge").hidden = !state.sample && !state.curSeries; $("badge").textContent = `Série ${(state.curSeries||0)+1}`;
+  fit(); setMode("add"); refresh();
+  $("hint").innerHTML = `<b>Dernière photo retirée</b> : la série ${n} et ses impacts sont supprimés. La photo précédente est revenue.`;
+}
+$("bPrevPhoto").onclick = restorePhoto;
+$("fileCam").onchange = e => { loadFile(e.target.files[0]); e.target.value=""; };
+$("fileGal").onchange = e => { loadFile(e.target.files[0]); e.target.value=""; };
+$("fileNext").onchange = e => { const f = e.target.files[0]; e.target.value=""; if (!f || occupe()) return;
+  if (lot){ lotStash(); lotEnd(); }    // après la dernière série d'un lot : on reprend le fonctionnement photo par photo
+  const snap = snapPhoto(), meme = !!lastFileSig && fileSig(f) === lastFileSig;
+  if (!prepareNextSeries()){ loadFile(f); return; }
+  photoSnap = snap; nextFromFile = {meme}; loadFile(f, true); };
+stage.addEventListener("dragover", e => e.preventDefault());
+stage.addEventListener("drop", e => { e.preventDefault(); loadFile(e.dataTransfer.files[0]); });
+
+function setImage(canvas, isSample, next){
+  state.img = canvas; state.sample = isSample; state.undo = []; $("bUndo").disabled = true;
+  if (!next){ state.inkGrid = null; state.curSeries = 0; state.prevGrid = null; state.prevHoleGrid = null; state.prevDigits = null; state.prevRings = null; state.prevRingTh = 0; state.ringRef = null; state.prevPts = null; state.prevTex = null; state.prevLum = null; state.prevCol = null; state.carry = null; state.a1mm = null; state.holeHue = null; state.lastAlign = null; }
+  $("badge").hidden = !isSample && !next;
+  $("badge").textContent = isSample ? "Exemple · importe ta photo" : `Série ${state.curSeries+1}`;
+  const ok = calibrate(), doute = ok && state.calSuspect;
+  if (next && ok && !doute){ alignToPrev(); }
+  const calN = getCal();
+  const old = next && state.carry && calN ? state.carry.map(c => { const p = mmToImg(calN, c.mm.x, c.mm.y); const h = {x:p.x, y:p.y, s:c.s, split:c.split}; if (c.o != null) h.o = c.o; if (c.manual) h.manual = true; if (c.est) h.est = true; if (c.diff) h.diff = true; return h; }) : [];
+  // calage douteux : mieux vaut ne rien détecter que remplir la cible de faux impacts
+  state.holes = old.concat(!ok || doute ? [] : diffRefine(detectHoles()).map(h => ({...h, s: state.curSeries})));
+  fit(); setMode(ok && !doute ? "add" : "calib");
+  if (!ok) $("hint").innerHTML = "<b>Visuel noir non trouvé automatiquement.</b> Aucun impact n'a été détecté. " + HINTS.calib + " Puis touche « Détecter les impacts ».";
+  if (doute) $("hint").innerHTML = CAL_DOUTE + "Aucun impact n'a été détecté. " + HINTS.calib + " Puis touche « Détecter les impacts ».";
+  // photo importée par « Photo série suivante » : bouton pour la retirer, et alerte si elle n'apporte rien de nouveau
+  if (!next || !nextFromFile){ if (!next) photoSnap = null; nextFromFile = null; }
+  $("bPrevPhoto").hidden = !photoSnap;
+  if (next && nextFromFile){ const {meme} = nextFromFile; nextFromFile = null;
+    const nouv = state.holes.filter(h => (h.s||0) === state.curSeries && !h.est).length, nS = state.curSeries + 1;
+    if (meme) $("hint").innerHTML = `<b>Même fichier que la photo précédente.</b> Si tu l'as importé deux fois par erreur, touche « Annuler la dernière photo » : la série ${nS} disparaîtra avec elle.`;
+    else if (ok && !doute && !nouv) $("hint").innerHTML = `<b>Aucun nouveau trou sur cette photo (série ${nS}).</b> Si c'est une photo en double, touche « Annuler la dernière photo ». Sinon, place les impacts à la main.`;
+  }
+  refresh();
+}
+
+// ---------- panneau résultats ----------
+// nSer (v28) : nombre de séries de la séance. Une série sans impact (photo importée deux fois, impacts supprimés) reste
+// affichée avec 0 coup : avant, elle disparaissait du tableau et laissait un trou dans la numérotation (06/11, série 19).
+function renderSeries(shots, sers, cal_mm, dist, card, body, msgEl, nSer){
+  const ks = [...new Set([...sers, ...Array.from({length: Math.max(0, nSer||0)}, (_, i) => i)])].sort((a,b)=>a-b);
+  if (ks.length < 2){ card.hidden = true; return; }
+  card.hidden = false;
+  const rows = ks.map(k => { const sh = shots.filter((p,i)=>sers[i]===k); return {k, st: computeStats(sh, cal_mm, dist)}; });
+  body.innerHTML = rows.map(({k,st}) => !st.n ? `<tr><td><span class="sw" style="background:${serColor(k)}"></span> ${k+1}</td><td>0</td><td colspan="5" class="muted">aucun impact</td></tr>` : `<tr><td><span class="sw" style="background:${serColor(k)}"></span> ${k+1}</td><td>${st.n}</td><td>${st.total}</td><td>${st.n?fmt(st.avg,2):"–"}</td><td>${fmt(st.sdr,1)}</td><td>${sgn(st.mx,0)}</td><td>${sgn(st.my,0)}</td></tr>`).join("");
+  const pleins = rows.filter(r => r.st.n), f = (pleins[0] || rows[0]).st, l = (pleins[pleins.length-1] || rows[0]).st;
+  if (msgEl && f.n && l.n){
+    const d = l.avg - f.avg;
+    msgEl.className = "msg"; msgEl.textContent = Math.abs(d) < 0.25 ? `Niveau stable entre la 1re et la dernière série (${fmt(f.avg,2)} → ${fmt(l.avg,2)} pts/coup).`
+      : d < 0 ? `Baisse de ${fmt(-d,2)} pt/coup entre la 1re et la dernière série : piste fatigue ou concentration.` : `Progression de ${fmt(d,2)} pt/coup de la 1re à la dernière série : l'échauffement compte.`;
+  }
+}
+function refresh(){
+  render();
+  if (lot && !lot.running && lot.items[lot.k] && !$("lotNav").hidden) lotShowNav();   // v30 : compteur et ⚠ suivent les corrections
+  const cal_mm = calMm(), dist = +$("fDist").value;
+  const shots = currentShots(), st = computeStats(shots, cal_mm, dist);
+  const ld = state.lastDetect, nS = Math.round(+$("fShots").value)||0;
+  let info = (state.curSeries ? `Série ${state.curSeries+1} · ` : "") + st.n + (st.n>1?" impacts":" impact");
+  if (ld) info += ` · ${ld.blobs} trous · ${state.detectMode==="couleur"?"trou modèle":"auto"}`;
+  const nCur = state.holes.filter(h => (h.s||0) === state.curSeries).length, miss = nS ? nS - nCur : 0;
+  const nEst = state.holes.filter(h => (h.s||0) === state.curSeries && h.est).length;
+  if (nEst) info += ` · ${nEst} estimé${nEst>1?"s":""}`;
+  if (miss) info += miss > 0 ? ` · ${miss} non localisé${miss>1?"s":""}` : ` · ${-miss} de trop`;
+  const mm_ = $("missMsg");
+  const nDif = state.holes.filter(h => (h.s||0) === state.curSeries && h.est && h.diff).length, nDec = nEst - nDif;
+  const estTxt = (nDec ? `${nDec} coup${nDec>1?"s":""} tombé${nDec>1?"s":""} dans une déchirure : position estimée d'après ce qu'elle a gagné depuis la photo précédente (cercle${nDec>1?"s":""} en pointillé). ` : "")
+    + (nDif ? `${nDif} coup${nDif>1?"s":""} placé${nDif>1?"s":""} là où la cible s'est assombrie depuis la photo précédente, sans trou net (cercle${nDif>1?"s":""} en pointillé). ` : "")
+    + (nEst ? `Vérifie-${nEst>1?"les":"le"} sur la cible et déplace-${nEst>1?"les":"le"} si besoin : un cercle déplacé devient plein. ` : "");
+  mm_.className = "msg"; mm_.textContent = estTxt + (miss > 0
+    ? `${miss} coup${miss>1?"s":""} sur ${nS} sans trou propre : ${miss>1?"ils sont passés":"il est passé"} dans un trou existant. ${miss>1?"Ils ne sont pas comptés":"Il n'est pas compté"} : ajoute-${miss>1?"les":"le"} à la main si tu sais où.`
+    : miss < 0 ? `${-miss} impact${miss<-1?"s":""} de plus que les ${nS} coups annoncés : supprime les fausses détections.` : "");
+  $("pickTxt").textContent = state.holeHue != null ? "Revenir en auto" : "Trou modèle";
+  $("nInfo").textContent = info;
+  $("hueSw").style.background = state.detectMode==="couleur" && state.holeHueUsed!=null ? `hsl(${state.holeHueUsed} 55% 45%)` : "transparent";
+  $("sTot").textContent = st.total; $("sOf").textContent = "/ " + st.n*10;
+  $("sDec").textContent = st.n ? fmt(st.dec,1) : "–";
+  $("sAvg").textContent = st.n ? fmt(st.avg,2) : "–";
+  $("sX").textContent = st.n ? st.x : "–";
+  const rows = [
+    ["PMI horizontal", st.mx, true], ["PMI vertical", st.my, true], ["Décalage PMI", st.off],
+    ["Écart-type H", st.sdx], ["Écart-type V", st.sdy], ["Écart-type radial", st.sdr], ["↳ fourchette 95 %", st.sdrCI, false, true],
+    ["Rayon moyen", st.mr], ["Groupement", st.es]
+  ];
+  $("dispBody").innerHTML = rows.map(([l,v,signed,ci]) => {
+    if (ci){ const r = (a,b,d) => a==null ? "–" : `${fmt(a,d)}–${fmt(b,d)}`;
+      return `<tr><td class="muted">${l}</td><td>${v?r(v[0],v[1],0):"–"}</td><td>${v?r(st.toMoa(v[0]),st.toMoa(v[1]),1):"–"}</td><td>${v?r(st.toMrad(v[0]),st.toMrad(v[1]),2):"–"}</td></tr>`; }
+    const f = signed ? sgn : fmt;
+    return `<tr><td>${l}</td><td>${f(v,1)}</td><td>${st.n?f(st.toMoa?.(v),2):"–"}</td><td>${st.n?f(st.toMrad?.(v),2):"–"}</td></tr>`;
+  }).join("");
+  // correction de visée : sur le cœur du groupement (sans les coups écartés)
+  const corr = $("corr");
+  if (st.n >= 1){
+    const faC = analyzeFliers(shots, cal_mm, dist, $("fHand").value);
+    const base = faC && faC.fliers.length ? faC.core : st;
+    const cv_ = +$("fClick").value, unit = $("fUnit").value;
+    const ang = v => unit==="moa" ? st.toMoa(v) : st.toMrad(v);
+    // un décalage inférieur à 2 erreurs-types n'est pas distinguable du hasard
+    const signif = (m, sd) => base.n >= 3 && sd ? Math.abs(m) > 2*sd/Math.sqrt(base.n) : true;
+    const part = (v, sd, pos, neg) => {
+      if (!signif(v, sd)) return `pas de correction ${pos==="à droite"?"horizontale":"verticale"} (${fmt(Math.abs(v),0)} mm, dans le bruit)`;
+      const dir = v>0 ? neg : pos, mm = Math.abs(v);
+      let t = `${fmt(mm,0)} mm ${dir}`;
+      if (cv_ > 0 && dist > 0) t += ` · <b>${Math.round(Math.abs(ang(v))/cv_)} clics</b>`;
+      return t;
+    };
+    corr.innerHTML = `Réglage de la hausse${faC && faC.fliers.length ? ` (calculé sans ${faC.fliers.length>1?"les "+faC.fliers.length+" coups écartés":"le coup écarté"})` : ""} : ${part(base.mx, base.sdx, "à droite","à gauche")}, ${part(base.my, base.sdy, "vers le haut","vers le bas")}.`;
+    corr.hidden = false;
+  } else corr.hidden = true;
+  const fa = analyzeFliers(shots, cal_mm, dist, $("fHand").value);
+  const fb = $("flyBox");
+  if (!fa) fb.innerHTML = `<p class="muted" style="margin:0">Il faut au moins 5 impacts pour repérer les coups écartés.</p>`;
+  else {
+    let h = fa.fliers.length
+      ? `<ul class="flyl">${fa.fliers.map(f => `<li><b>#${f.i+1}</b><b>${fmt(f.d,0)} mm à ${f.hour} h · ${fmt(f.ratio,1)} σ</b><span>${f.label}</span></li>`).join("")}</ul>`
+      : `<p style="margin:0">Aucun coup écarté : tous les impacts sont dans ${fmt(fa.lim,0)} mm autour du cœur du groupement.</p>`;
+    if (fa.fliers.length){
+      const a = fa.all, c = fa.core;
+      h += `<div class="cmp"><div><span>Groupement</span><strong>${fmt(a.es,0)} → ${fmt(c.es,0)} mm</strong></div><div><span>Écart-type radial</span><strong>${fmt(a.sdr,1)} → ${fmt(c.sdr,1)} mm</strong></div><div><span>Points</span><strong>${a.total} (${fmt(a.avg,2)}/coup)</strong></div><div><span>Sans les écartés</span><strong>${fmt(c.avg,2)}/coup</strong></div></div>`;
+    }
+    if (fa.axis) h += `<div class="axis">Dispersion ${fa.axis.dir} dominante (rapport ${fmt(fa.axis.k,1)}) : ${fa.axis.label}.</div>`;
+    fb.innerHTML = h;
+  }
+  const clock = p => { const r = Math.hypot(p.x,p.y); if (r < 4) return "centre"; let h = Math.round(((90 - Math.atan2(p.y,p.x)*180/Math.PI + 360) % 360)/30) % 12; return (h||12) + " h"; };
+  $("shotBody").innerHTML = shots.map((p,i) => { const sc = scoreShot(p, cal_mm), h = state.holes[i];
+    return `<tr class="${h.split?"split":""}${fa&&fa.flags[i]?" fly":""}"><td>${i+1}</td><td><span class="sw" style="background:${serColor(h.s)}"></span> ${(h.s||0)+1}</td><td>${clock(p)}</td><td>${sgn(p.x)}</td><td>${sgn(p.y)}</td><td class="pt${sc.forced?" forced":""}" data-i="${i}" title="Toucher pour corriger à la jauge">${sc.pts}${sc.x?"<span class='muted'>x</span>":""}${sc.forced?" ✎":sc.near<0.4?"<span class='jg'>≈</span>":""}</td><td>${fmt(sc.dec,1)}</td></tr>`; }).join("")
+    || `<tr><td colspan="7" class="muted" style="text-align:center;font-family:var(--body)">Aucun impact</td></tr>`;
+  // choix de la série pour un impact ajouté à la main
+  const ns = state.curSeries + 1, sel = $("fAddSer"), cur = sel.value;
+  $("addSerWrap").hidden = ns < 2;
+  if (sel.options.length !== ns){ sel.innerHTML = Array.from({length:ns}, (_,k) => `<option value="${k}">série ${k+1}</option>`).join(""); sel.value = cur !== "" && +cur < ns ? cur : String(state.curSeries); }
+  $("bSave").disabled = st.n === 0;
+  renderSeries(shots, state.holes.map(h=>h.s||0), cal_mm, dist, $("serCard"), $("serBody"), $("serMsg"), state.sample ? 0 : (state.curSeries||0) + 1);
+}
+$("shotBody").addEventListener("click", e => {
+  const td = e.target.closest("td.pt"); if (!td) return;
+  const i = +td.dataset.i, h = state.holes[i], cal = getCal(); if (!h || !cal) return;
+  const m = imgToMm(cal, h.x, h.y), auto = scoreOf(Math.hypot(m.x, m.y), calMm()).pts;
+  pushUndo();
+  // cycle : calculé → un point de moins → un point de plus → calculé
+  if (h.o == null) h.o = auto > 0 ? auto - 1 : auto + 1;
+  else if (h.o < auto && auto < 10) h.o = auto + 1;
+  else delete h.o;
+  refresh();
+});
+["fCal","fDist","fClick","fUnit","fHand"].forEach(id => $(id).addEventListener("input", () => { saveSettings(); refresh(); }));
+// la valeur du clic appartient à l'arme : la modifier met à jour l'arme choisie dans la liste du tireur
+// (on ne redessine pas les boutons : ce « change » part quand on quitte le champ, souvent en touchant une autre arme,
+// et un bouton remplacé à cet instant perdrait le toucher)
+["fClick","fUnit"].forEach(id => $(id).addEventListener("change", () => { const a = armeCourante(); if (!a) return;
+  a.click = +$("fClick").value || null; a.unit = $("fUnit").value; saveTireurs();
+  const el = $("presets").querySelector(`.chip[data-i="${tireurs[curTireur].armes.indexOf(a)}"] .chiplbl`); if (el) el.textContent = armeLabel(a); }));
+$("fArme").addEventListener("input", () => { saveSettings(); markPreset(); });
+$("fCal").addEventListener("change", markPreset);
+["fMun","fPos"].forEach(id => $(id).addEventListener("change", saveSettings));
+
+export { currentShots, fit, lot, lotEnd, lotShow, makeSample, occupe, refresh, renderSeries, resize, setImage, stage, toScreen };

@@ -5,7 +5,7 @@
 // (dossier-photos : un dossier ne contenant que les photos de la séance, dans l'ordre ; FLAGS ex. __lvAvg=0 pour couper la
 // référence moyennée ; SEED change le tirage des perturbations). Hors de npm test : environ 3 s par image.
 // MODE : auto (exposition et balance des blancs automatiques qui flottent) | fige (caméra verrouillée) | net (sans perturbation)
-const path = require("path"), fs = require("fs"); const { chromium } = require("playwright");
+const path = require("path"), fs = require("fs"), { demarrer } = require("./serveur.cjs"); const { chromium } = require("playwright");
 const [APP, DIR, VER, MODE, FRs, FLAGS, SEEDs] = process.argv.slice(2);
 const FR = +FRs || 5, SEED = +SEEDs || 1;
 const truth = JSON.parse(fs.readFileSync(VER, "utf8")).shots;
@@ -14,7 +14,7 @@ const P = { auto: { g: 0.08, wb: 0.03, sh: 3, nz: 5 }, fige: { g: 0.01, wb: 0.00
 (async () => {
   const b = await chromium.launch(process.env.PW_CHROMIUM ? { executablePath: process.env.PW_CHROMIUM } : {}); const p = await b.newPage(); const errs = []; p.on("pageerror", e => errs.push(e.message));
   if (FLAGS) await p.addInitScript(f => { for (const k of f.split(",")){ const [a, v] = k.split("="); window[a] = v === undefined ? true : +v; } }, FLAGS);
-  await p.goto("file://" + path.resolve(APP)); await p.waitForFunction(() => window.__c50 && window.__c50.state.img); await p.selectOption("#fCal", "9.0");
+  const srv = await demarrer(path.dirname(path.resolve(APP))); await p.goto(srv.url + path.basename(APP)); await p.waitForFunction(() => window.__c50 && window.__c50.state.img); await p.selectOption("#fCal", "9.0");
   await p.evaluate(([P, seed]) => { let s = seed >>> 0; window.__rnd = () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; };
     const gauss = () => { let u = 0, v = 0; while (!u) u = __rnd(); v = __rnd(); return Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*v); };
     // une rafale (pile d'images, v34) partage le gain, la balance des blancs et le décalage de base ; chaque image ajoute
@@ -51,5 +51,5 @@ const P = { auto: { g: 0.08, wb: 0.03, sh: 3, nz: 5 }, fige: { g: 0.01, wb: 0.00
   }
   const attendus = truth.filter(t => t[2] > calI).length;
   console.log(log.join("\n")); console.log('avgN', JSON.stringify(await p.evaluate(() => window.__avgN))); console.log(`BILAN ${MODE} ${FLAGS || "-"} seed ${SEED} : ${ok}/${attendus} justes, ${faux} fausses, ${frames} images, ${((Date.now()-t0)/frames/1000).toFixed(1)} s/image`, errs.length ? errs : "");
-  await b.close();
+  await b.close(); await srv.fermer();
 })();

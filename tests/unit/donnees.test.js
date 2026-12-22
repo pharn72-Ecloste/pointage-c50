@@ -1,0 +1,50 @@
+// @ts-check
+// Tests unitaires de la vérification des séances importées (Restaurer, Importer un tireur) et de l'échappement HTML.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { esc, nettoieSeance, MAX_SERIES } from "../../src/donnees.js";
+
+test("esc neutralise les cinq caractères spéciaux du HTML", () => {
+  assert.equal(esc(`<img src="x" onerror='a'>&`), "&lt;img src=&quot;x&quot; onerror=&#39;a&#39;&gt;&amp;");
+  assert.equal(esc(25), "25");
+});
+
+test("une séance enregistrée par l'appli passe sans aucun changement", () => {
+  const s = { id: "l1797536028628", date: "2026-12-13", arme: "P320 X-Carry", mun: "9 mm 124 gr", pos: "Debout", calibre: "9.0|9mm",
+    caliberMm: 9, distanceM: 15, v0: null, series: 3, createdAt: 1797536028628, v: 1, note: "",
+    shots: [[1.2, -3.4, 0], [10.5, 22.1, 1, 9], [-40, 7, 2]] };
+  assert.deepEqual(nettoieSeance(structuredClone(s)), s);
+});
+
+test("séance d'avant la v15 (sans tireur ni séries) : gardée, séries recalculées", () => {
+  const r = nettoieSeance({ date: "2026-10-02", arme: "9 mm", caliberMm: 9, distanceM: 10, shots: [[0, 0, 0], [1, 1, 2]] });
+  assert.ok(r);
+  assert.equal(r.series, 3);
+  assert.equal("tireur" in r, false);
+});
+
+test("date absente ou piégée : séance ignorée", () => {
+  assert.equal(nettoieSeance({ shots: [] }), null);
+  assert.equal(nettoieSeance({ date: "2026-12-01<img src=x onerror=alert(1)>", shots: [] }), null);
+  assert.equal(nettoieSeance({ date: "2026-12-01" }), null);
+  assert.equal(nettoieSeance(null), null);
+  assert.equal(nettoieSeance("2026-12-01"), null);
+});
+
+test("coups invalides retirés, série hors limites ramenée à 0, points corrigés hors 0–10,9 ignorés", () => {
+  const r = nettoieSeance({ date: "2026-12-01", shots: [[1, 2, 0], ["x", 2, 0], [1, 2, 5e8], [Infinity, 0, 0], [3, 4, 0, 42], [1e6, 0, 0], "a"] });
+  assert.ok(r);
+  assert.deepEqual(r.shots, [[1, 2, 0], [1, 2, 0], [3, 4, 0]]);
+  assert.equal(r.series, 1);
+});
+
+test("textes coupés à 200 caractères, nombres invalides supprimés, séries plafonnées", () => {
+  const r = nettoieSeance({ date: "2026-12-01", arme: "A".repeat(500), mun: 124, distanceM: "<b>25</b>", v0: NaN, series: 1e9, shots: [[0, 0, 0]] });
+  assert.ok(r);
+  assert.equal(r.arme.length, 200);
+  assert.equal(r.mun, "124");
+  assert.equal("distanceM" in r, false);
+  assert.equal("v0" in r, false);
+  assert.equal(r.series, 1);
+  assert.ok(MAX_SERIES >= 1000);
+});

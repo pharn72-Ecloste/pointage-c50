@@ -529,6 +529,23 @@ Audit en lecture seule du 22/12 (Claude Doc « Audit du dépôt pointage-c50 (v3
 4. « Caler la cible » fermait le lot avant de demander confirmation : « Annuler » perdait les séries cachées d'une revue.
 Banc lancé par GitHub Actions sur chaque demande de fusion. Sortie du banc identique à la v36.
 
+## v38 (22/12/2026) : modules natifs et outillage de test (lots 0 et 1 du plan de modernisation)
+
+Plan validé par l'utilisateur le 22/12 (Claude Doc « Plan de modernisation du code de Pointage C50 », lots 0 et 1 seulement).
+- Le JavaScript de `index.html` est sorti tel quel en 10 modules natifs `src/*.js`, par un découpage automatique (analyse des
+  portées : chaque nom utilisé ailleurs est exporté, puis importé). Seules retouches : quatre variables réaffectées depuis un
+  autre bloc passent par une fonction (`setInk`, `lvSetRef`, `setLvColLast`), et `esc` + `nettoieSeance` vont dans `donnees.js`
+  pour être testées sous Node. Aucune ligne de calcul modifiée : sortie du banc identique à la v37 ligne pour ligne.
+- `sw.js` : liste des modules en cache ; les modules suivent la règle de la page (réseau d'abord, 3 s au plus). En « cache
+  d'abord », la première ouverture après une mise à jour aurait associé la nouvelle page aux anciens modules.
+- Tests : le banc est servi en http (`tests/serveur.cjs`, Chromium refuse les modules en `file://`) ; tests unitaires `node:test`
+  (score, cordon, calage et perspective, `nettoieSeance`, règles du dépôt) ; tests d'intégration Chromium (démarrage, hors ligne,
+  erreur 503, fichier piégé, restauration à l'identique) ; vérification des types TypeScript 7 en mode strict sur les fichiers
+  `// @ts-check` (tests pour l'instant, modules de l'appli au lot 2). GitHub Actions : Node 26, actions v7.
+- Restent du plan : lot 2 (typage strict des modules, 1 984 erreurs mesurées sur la v37), lot 3 (validation aux frontières,
+  délais), lot 4 (`catch` vides, `detectHoles` découpée), lot 5 optionnel (Web Worker). Les réglages `window.__…` sont encore lus
+  en production (lot 4).
+
 ## Pistes d'évolution
 
 L'utilisateur a dit avoir des idées d'évolution sans les avoir encore détaillées : demande-les lui avant de

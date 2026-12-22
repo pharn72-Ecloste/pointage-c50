@@ -26,10 +26,14 @@ pas à pas, sans jargon, et propose toujours le chemin le plus simple.
 
 | Fichier | Rôle |
 |---|---|
-| `index.html` | Toute l'application : HTML, CSS et JavaScript dans un seul fichier. |
-| `sw.js` | Service worker : cache pour le fonctionnement hors ligne. |
+| `index.html` | HTML et CSS de l'application ; charge le JavaScript par `<script type="module" src="src/main.js">`. |
+| `src/*.js` | Depuis la v38, le JavaScript en modules natifs, sans compilation : `commun` (constantes, `$`, `state`, `ls`), `score` (points, statistiques), `calage`, `detection`, `series` (recalage entre photos, contrôle par la photo précédente), `interface` (dessin, saisie, import par lot), `donnees` (`esc`, `nettoieSeance`, testables sous Node), `historique` (tireurs, réglages, stockage, historique, export, import), `longue-vue`, `main` (démarrage, `window.__c50` pour les tests). Un module ne peut pas réaffecter la variable d'un autre : passer par une fonction (`setInk`, `setLvColLast`). |
+| `sw.js` | Service worker : cache pour le fonctionnement hors ligne. La page et les modules viennent du réseau d'abord (3 s au plus), puis du cache. **Tout nouveau module doit être ajouté à `MODULES`** (vérifié par `tests/unit/regles.test.js`). |
 | `manifest.webmanifest`, `icon-*.png`, `apple-touch-icon.png` | Installation comme appli (PWA). |
-| `tests/detection.test.cjs` | Test de non-régression de la détection. |
+| `tests/detection.test.cjs` | Test de non-régression de la détection (`npm run banc`). Depuis la v38, l'appli est servie en http par `tests/serveur.cjs` : les modules ne se chargent pas en `file://`. |
+| `tests/unit/*.test.js` | Tests unitaires `node:test` (score et règle du cordon, calage et perspective, vérification des séances importées, règles du dépôt). |
+| `tests/integration.test.cjs` | Tests dans Chromium : démarrage, hors ligne complet, page d'erreur 503, fichier piégé, restauration à l'identique. |
+| `tsconfig.json` | Vérification des types (TypeScript sur le JavaScript, sans compilation) des fichiers marqués `// @ts-check`, en mode strict. Aucun `any`, `@ts-ignore` ni `@ts-nocheck`. |
 | `tests/photos/` | Séances réelles : 02/10/2026 (9 mm, 10 m, 3 photos), 04/10/2026 (9 mm, 25 m, 2 photos, plus deux recadrages pour le calage), DDM4 .300 BLK (25 m, 3 photos de 5 coups ; la série 1 porte les annotations au pied à coulisse de l'utilisateur), 11/10/2026 (9 mm, 25 m, 5 photos : 10 + 5 + 5 + 5 + 5 coups), 23/10/2026 (P320 X-Carry, 9 mm, 15 m, fond bleu, 6 photos de 5 coups), 01/11/2026 (9 mm, 25 m, photos prises à l'oculaire d'une longue-vue, cible à 10 noir, 5 photos d'un coup), 06/11/2026 (9 mm, 25 m, images de la caméra en mode Longue-Vue ramenées à 2600 px, cible à 10 blanc, 30 photos d'un coup), 15/11/2026 (9 mm, 25 m, photos à travers la longue-vue ramenées à 2600 px, cible à 10 blanc, fond clair derrière la cible, 9 photos pour 15 coups), 20/11/2026 (P320 X-Carry, 9 mm, 15 m, fond bleu, 3 photos de 5 coups), 11/12/2026 (P320 X-Five, 9 mm, 15 m, fond bleu foncé, 3 photos : 5 + 4 + 11 coups), 13/12/2026 (P320 X-Carry, 9 mm, 15 m, une seule photo après 15 coups, grande déchirure dans le 10). |
 | `tests/direct-simule.cjs` | Direct Longue-Vue simulé sur une séance (images bruitées, caméra automatique ou figée), hors de `npm test`. |
 | `tests/direct-camera.cjs` | Direct de bout en bout avec caméra et micro simulés : délai entre un coup et son annonce, avec ou sans le bruit du coup, hors de `npm test`. |
@@ -46,8 +50,8 @@ puis propose la fusion.
 
 À chaque livraison :
 
-1. Incrémente le numéro de version affiché sous le titre : cherche `· v37` dans `index.html`.
-2. Incrémente le nom du cache dans `sw.js` (`pointage-c50-v37`).
+1. Incrémente le numéro de version affiché sous le titre : cherche `· v38` dans `src/historique.js`.
+2. Incrémente le nom du cache dans `sw.js` (`pointage-c50-v38`). Un test vérifie que les deux numéros sont égaux.
 3. Dis à l'utilisateur quel numéro il doit lire sur son téléphone pour confirmer la mise à jour.
 
 Les séances sont stockées dans le `localStorage` du téléphone (`c50_seances`, `c50_settings`,
@@ -62,7 +66,7 @@ d'un autre tireur à son nom, avec des identifiants préfixés `t-<nom>-` pour n
 
 Le même `index.html` a aussi tourné comme page hébergée par Claude, où `window.claude.use("db")`
 et `use("downloads")` existent. En version autonome `window.claude` est absent : l'historique passe
-par `localStorage` et les exports par un lien de téléchargement. Garde ces deux branches intactes.
+par `localStorage` et les exports par un lien de téléchargement. Garde ces deux branches intactes. Depuis la v38 (modules), une page hébergée par Claude devrait servir tout le dossier `src/` avec `index.html` : un seul fichier ne suffit plus.
 
 ## La cible et le calcul des points
 
@@ -129,6 +133,9 @@ npx playwright install chromium
 npm test
 ```
 
+`npm test` enchaîne la vérification des types (`npm run types`), les tests unitaires (`npm run test:unit`), les tests
+d'intégration (`npm run test:integration`) et le banc d'essai (`npm run banc`, environ 2 minutes).
+
 Depuis la v37, GitHub lance aussi ce test sur chaque demande de fusion vers `main` (`.github/workflows/banc.yml`). Un voyant
 rouge sur la demande veut dire qu'il ne faut pas fusionner. Le voyant ne remplace pas le regard sur l'image avant `--record`.
 
@@ -151,7 +158,7 @@ la vérité terrain hérite du recalage de l'appli du téléphone pour les coups
 amélioration le dépasse, relève-le. Chaque nouvelle séance avec photos et sauvegarde `.json` s'ajoute de la
 même façon : c'est sur l'ensemble des séances qu'on règle la détection, jamais sur une seule.
 Dans la session cloud, si Playwright ne trouve pas son navigateur, lance le test avec
-`PW_CHROMIUM=/opt/pw-browsers/chromium-1194/chrome-linux/chrome npm test`. N'utilise `--record` qu'après avoir regardé le résultat sur l'image :
+`PW_CHROMIUM=/opt/pw-browsers/chromium-1243/chrome-linux64/chrome npm test` (chemin du 22/12/2026 ; s'il change : `find /opt/pw-browsers -maxdepth 3 -name chrome -type f`). N'utilise `--record` qu'après avoir regardé le résultat sur l'image :
 réécrire la référence pour faire passer un test, c'est perdre le garde-fou.
 
 ## Limites connues, à ne pas présenter comme résolues
@@ -258,6 +265,11 @@ réécrire la référence pour faire passer un test, c'est perdre le garde-fou.
   les textes coupés à 200 caractères, les nombres invalides supprimés, `series` ramené entre le nombre de séries des coups et 1000.
   Une sauvegarde faite par l'appli passe sans changement (15 séances du 15/11 vérifiées). Tout ce qui s'affiche passe par `esc`.
 - Pendant l'analyse d'un lot (v37), l'onglet Analyse et « Caler la cible » sont verrouillés : seul le cadre du lot reste actif.
+
+- Modules (v38) : le JavaScript a été sorti de `index.html` tel quel, banc d'essai identique ligne pour ligne à la v37. L'ordre
+  d'exécution du chargement change entre modules (dépendances croisées) : aucune erreur constatée dans Chromium, et aucun
+  élément de la page ne reçoit le même événement depuis deux modules. Vérifié sur Chromium seulement, pas sur Samsung Internet.
+  Les modules de l'appli ne sont pas encore typés (`// @ts-check` absent) : c'est le lot 2 du plan de modernisation.
 
 ## À ne jamais faire
 

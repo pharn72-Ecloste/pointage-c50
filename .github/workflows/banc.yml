@@ -1,5 +1,6 @@
 # Banc d'essai lancé automatiquement par GitHub sur chaque demande de fusion vers main (et sur main après fusion).
-# Voyant vert : la détection donne les mêmes résultats que les références de tests/ ; rouge : quelque chose a reculé.
+# Voyant vert : types vérifiés, tests unitaires et d'intégration passés, et la détection donne les mêmes résultats que les
+# références de tests/ ; rouge : quelque chose a reculé.
 name: Banc d'essai
 on:
   pull_request:
@@ -14,13 +15,19 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
-          node-version: 22
+          node-version: 26   # v38 : version LTS active (22 est en maintenance)
       - name: Installer Playwright et Chromium
         run: |
           npm install --no-audit --no-fund
           npx playwright install --with-deps chromium
+      - name: Vérifier les types
+        run: npm run types
+      - name: Tests unitaires
+        run: npm run test:unit
+      - name: Tests d'intégration (hors ligne, fichier piégé, restauration)
+        run: npm run test:integration
       - name: Lancer le banc d'essai
-        run: npm test
+        run: npm run banc

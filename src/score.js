@@ -1,0 +1,84 @@
+// Pointage C50 : module « score ». Code sorti tel quel de index.html en v38 (modules natifs, sans compilation).
+import { MOA_PER_MRAD, R_X, ZONE_W } from "./commun.js";
+
+// ---------- scoring ----------
+function scoreOf(rmm, cal){
+  const s = rmm - cal/2;            // bord du trou le plus proche du centre
+  if (s > 10*ZONE_W) return {pts:0, dec:0, x:false};
+  const pts = s <= ZONE_W ? 10 : Math.max(0, 11 - Math.ceil(s/ZONE_W));
+  let dec = Math.floor((11 - s/ZONE_W)*10 + 1e-9)/10;
+  dec = Math.min(10.9, dec); if (dec < 1) dec = 0;
+  return {pts, dec, x: s <= R_X};
+}
+
+// Intervalle de confiance à 95 % d'un écart-type (loi du χ², approximation de Wilson-Hilferty)
+function chi2q(df, z){ const a = 2/(9*df); return df*Math.pow(1 - a + z*Math.sqrt(a), 3); }
+function sigmaCI(sd, df){ if (!(df>=2) || sd==null) return null; return [sd*Math.sqrt(df/chi2q(df, 1.959964)), sd*Math.sqrt(df/chi2q(df, -1.959964))]; }
+// Points d'un impact : calculés, sauf si le tireur les a corrigés à la jauge (p.o).
+// near = distance en mm entre le bord du trou et le cordon le plus proche : en dessous de 0,4 mm, le calcul ne tranche pas.
+function scoreShot(p, cal){
+  const r = Math.hypot(p.x, p.y), a = scoreOf(r, cal), sEdge = r - cal/2;
+  // v36 : le cordon du centre (0) n'existe pas (un coup à 0,3 mm du centre affichait « ≈ ») ; le cordon du 10 intérieur (12,5 mm)
+  // ne change pas les points (10 des deux côtés), donc ne déclenche pas « ≈ »
+  const near = sEdge > 0 && sEdge < 10*ZONE_W + 1 ? Math.abs(sEdge - ZONE_W*Math.max(1, Math.round(sEdge/ZONE_W))) : 99;
+  if (p.o == null) return {...a, auto:a.pts, near, forced:false};
+  return {pts:p.o, dec: p.o > a.pts ? p.o : Math.min(10.9, p.o + 0.9), x: p.o === 10 && a.x, auto:a.pts, near, forced:true};
+}
+const toPts = sh => sh.map(([x,y,sr,o]) => o != null ? {x, y, o} : {x, y});
+function computeStats(shots, cal, dist){
+  const n = shots.length;
+  const out = {n, total:0, dec:0, x:0};
+  shots.forEach(p => { const sc = scoreShot(p, cal); out.total += sc.pts; out.dec += sc.dec; if (sc.x) out.x++; });
+  if (!n) return out;
+  const mx = shots.reduce((a,p)=>a+p.x,0)/n, my = shots.reduce((a,p)=>a+p.y,0)/n;
+  out.mx = mx; out.my = my; out.off = Math.hypot(mx,my); out.avg = out.total/n;
+  if (n >= 2){
+    let sx=0, sy=0, mr=0, es=0;
+    shots.forEach(p => { sx += (p.x-mx)**2; sy += (p.y-my)**2; mr += Math.hypot(p.x-mx,p.y-my); });
+    for (let i=0;i<n;i++) for (let j=i+1;j<n;j++){ const d = Math.hypot(shots[i].x-shots[j].x, shots[i].y-shots[j].y); if (d>es){ es=d; out.esI=i; out.esJ=j; } }
+    out.sdx = Math.sqrt(sx/(n-1)); out.sdy = Math.sqrt(sy/(n-1));
+    out.sdr = Math.hypot(out.sdx, out.sdy); out.mr = mr/n; out.es = es;
+    out.sdrCI = n >= 3 ? sigmaCI(out.sdr, 2*(n-1)) : null;
+  }
+  const k = dist > 0 ? 1/dist : null;   // mm/m = mrad
+  out.toMrad = v => (k==null||v==null) ? null : v*k;
+  out.toMoa = v => (k==null||v==null) ? null : v*k*MOA_PER_MRAD;
+  return out;
+}
+
+// ---------- coups écartés (fliers) ----------
+// Centre robuste = médiane des x et des y. Si les impacts suivent une loi normale circulaire,
+// la distance au centre suit une loi de Rayleigh : médiane = 1,1774 σ, et P(r > 3σ) ≈ 1 %.
+// Un impact au-delà de 3σ est donc très probablement une faute de tir plutôt que la dispersion normale.
+const CLOCK_R = {
+  12:"poignet qui remonte : anticipation du recul", 1:"talon de la main qui pousse : anticipation", 2:"talon de la main qui pousse : anticipation",
+  3:"pouce qui pousse, ou pas assez de doigt sur la détente", 4:"main qui se crispe au départ du coup", 5:"main qui se crispe au départ du coup",
+  6:"poignet qui plonge : anticipation vers le bas", 7:"coup de doigt : lâcher brutal, détente arrachée", 8:"coup de doigt : lâcher brutal, détente arrachée",
+  9:"trop de doigt sur la détente", 10:"suivi insuffisant, bras qui bouge au départ", 11:"suivi insuffisant, bras qui bouge au départ"
+};
+const median = a => { const b = a.slice().sort((x,y)=>x-y), m = b.length>>1; return b.length%2 ? b[m] : (b[m-1]+b[m])/2; };
+function analyzeFliers(shots, cal, dist, hand){
+  const n = shots.length; if (n < 5) return null;
+  const cx = median(shots.map(p=>p.x)), cy = median(shots.map(p=>p.y));
+  const r = shots.map(p => Math.hypot(p.x-cx, p.y-cy));
+  const sigma = Math.max(cal/2, median(r)/1.1774), lim = 3*sigma;
+  const flags = r.map(v => v > lim);
+  const core = shots.filter((p,i)=>!flags[i]);
+  const cs = computeStats(core, cal, dist);
+  const fl = [];
+  shots.forEach((p,i) => { if (!flags[i]) return;
+    const dx = p.x - cs.mx, dy = p.y - cs.my;
+    let deg = (90 - Math.atan2(dy,dx)*180/Math.PI + 360) % 360, h = Math.round(deg/30) % 12; if (h===0) h = 12;
+    const hr = hand === "gauche" ? (12 - h) || 12 : h;   // miroir pour un gaucher
+    fl.push({i, d: Math.hypot(dx,dy), ratio: r[i]/sigma, hour:h, label: CLOCK_R[hr]});
+  });
+  const all = computeStats(shots, cal, dist);
+  let axis = null;
+  if (cs.sdx && cs.sdy){
+    if (cs.sdy/cs.sdx >= 1.6) axis = {dir:"verticale", k:cs.sdy/cs.sdx, label:"respiration mal bloquée au départ du coup, ou bras qui s'affaisse"};
+    else if (cs.sdx/cs.sdy >= 1.6) axis = {dir:"horizontale", k:cs.sdx/cs.sdy, label:"pression latérale du doigt sur la détente ou prise en main irrégulière"};
+  }
+  return {cx, cy, sigma, lim, flags, fliers: fl, core: cs, all, axis};
+}
+
+export { analyzeFliers, computeStats, scoreOf, scoreShot, sigmaCI, toPts };

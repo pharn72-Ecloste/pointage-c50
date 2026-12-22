@@ -35,7 +35,7 @@
 // Puis vérifie le calage sur des photos recadrées, qui faisaient voir la cible 25 ou 50 % trop petite avant la v12.
 //   node tests/detection.test.cjs            -> vérifie
 //   node tests/detection.test.cjs --record   -> réécrit les références (à ne faire qu'après validation visuelle)
-const path = require("path"), fs = require("fs");
+const path = require("path"), fs = require("fs"), { demarrer } = require("./serveur.cjs");
 let chromium;
 try { ({ chromium } = require("playwright")); }
 catch (e) { console.error("Playwright manquant : lance `npm install` puis `npx playwright install chromium`."); process.exit(2); }
@@ -94,7 +94,9 @@ const TOL_MM = 1.0;   // tolérance sur la position des trous isolés
   const browser = await chromium.launch(opts);
   const page = await browser.newPage({ viewport: { width: 1400, height: 1200 } });
   const errors = []; page.on("pageerror", e => errors.push(e.message));
-  await page.goto("file://" + path.join(ROOT, "index.html"));
+  // v38 : servie en http (les modules ne se chargent pas en file://)
+  const serveur = await demarrer(ROOT);
+  await page.goto(serveur.url + "index.html");
   await page.waitForFunction(() => window.__c50 && window.__c50.state.img);
 
   const load = async (input, file) => {
@@ -143,7 +145,7 @@ const TOL_MM = 1.0;   // tolérance sur la position des trous isolés
     await load("#fileGal", rc.photo); const b = await calage();
     recadrages.push({ rc, a, b });
   }
-  await browser.close();
+  await browser.close(); await serveur.fermer();
 
   if (process.argv.includes("--record")){
     SEANCES.forEach((se, i) => fs.writeFileSync(path.join(__dirname, se.ref), JSON.stringify(resultats[i], null, 1)));
