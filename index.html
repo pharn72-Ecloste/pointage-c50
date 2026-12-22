@@ -68,6 +68,7 @@ button,select,input{font:inherit;color:inherit}
 @media (max-width:560px){.brand small{display:none}.stage{height:62vh}.sync{margin-left:0}}
 .card{background:var(--surface);border:1px solid var(--line);border-radius:10px}
 .stagecard{overflow:hidden}
+#view-an.occupe .toolbar,#view-an.occupe .stage,#view-an.occupe .lotnav,#view-an.occupe #bSave,.occupe#bLvCal{opacity:.45;pointer-events:none}
 .toolbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px;border-bottom:1px solid var(--line)}
 .toolbar .sp{flex:1}
 .stage{position:relative;background:var(--stage);height:min(72vh,720px);min-height:340px;touch-action:none;user-select:none;-webkit-user-select:none}
@@ -1789,7 +1790,7 @@ function decodeFile(file){
   });
 }
 function loadFile(file, next){
-  if (!file) return;
+  if (!file || occupe()) return;
   lastFileSig = fileSig(file);
   if (!next) lotEnd();
   decodeFile(file).then(c => setImage(c, false, next), () => { $("hint").innerHTML = "<b>Image illisible.</b> Essaie un JPEG ou un PNG."; });
@@ -1823,7 +1824,7 @@ function lotRenderList(){
       + `<label>coups <input type="number" min="0" step="1" value="${it.coups}" data-c="${i}"></label>`
       + `<button class="btn ghost" data-up="${i}" ${i?"":"disabled"} aria-label="Monter">↑</button><button class="btn ghost" data-dn="${i}" ${i<n-1?"":"disabled"} aria-label="Descendre">↓</button><button class="btn ghost" data-rm="${i}" aria-label="Retirer">✕</button></div>`; }).join("");
 }
-$("fileLot").onchange = e => { const files = [...e.target.files]; e.target.value = ""; if (!files.length) return;
+$("fileLot").onchange = e => { const files = [...e.target.files]; e.target.value = ""; if (!files.length || occupe()) return;
   lotEnd(); const {items, ordre} = lotSort(files); lot = {items, k: 0, master: [], hidden: []};
   $("lotOrder").textContent = `(${ordre} : vérifie l'ordre, retire les doublons, indique les coups de chaque photo)`;
   $("lotAll").value = Math.max(0, Math.round(+$("fShots").value) || 1); lot.items.forEach(it => it.coups = +$("lotAll").value);
@@ -1837,11 +1838,20 @@ $("lotList").addEventListener("click", e => { if (!lot || lot.running) return; c
 $("lotAllOk").onclick = () => { if (!lot) return; const v = Math.max(0, Math.round(+$("lotAll").value) || 0); lot.items.forEach(it => it.coups = v); lotRenderList(); };
 $("lotNo").onclick = () => { if (lot && !lot.running) lotEnd(); };
 const tick = () => new Promise(r => setTimeout(r, 30));
+// v37 : pendant l'analyse d'un lot, l'onglet Analyse est verrouillé (seul le cadre du lot reste actif). Avant, « Photo série
+// suivante », une autre photo ou « Enregistrer » touchés pendant l'analyse remplaçaient l'état en cours : l'import plantait et
+// mélangeait deux cibles, ou une séance incomplète était enregistrée.
+const occupe = () => !!(lot && lot.running);
+function verrou(on){ $("view-an").classList.toggle("occupe", on); $("bLvCal").classList.toggle("occupe", on); }
+["click", "pointerdown", "drop", "dragover"].forEach(t => document.addEventListener(t, e => {
+  if (!occupe() || !e.target.closest || e.target.closest("#lotBox") || !e.target.closest("#view-an, #bLvCal")) return;
+  e.preventDefault(); e.stopPropagation();
+}, true));
 const calCopy = () => ({handles: JSON.parse(JSON.stringify(state.handles)), persp: (state.persp || [0,0]).slice(),
   calInfo: state.calInfo, calSuspect: state.calSuspect, lastDetect: state.lastDetect});
 $("lotGo").onclick = async () => {
   if (!lot || lot.running || !lot.items.length) return;
-  lot.running = true; $("lotGo").disabled = true; photoSnap = null;
+  lot.running = true; $("lotGo").disabled = true; photoSnap = null; verrou(true);
   const fs0 = $("fShots").value, its = lot.items, tLot = performance.now();   // v36 : chrono de l'import, affiché à la fin
   try {
     for (let i = 0; i < its.length; i++){
@@ -1854,8 +1864,8 @@ $("lotGo").onclick = async () => {
       its[i].ring = state.ringRef && state.ringRef.img === state.img ? state.ringRef : null;   // anneaux bruts de cette photo
       its[i].found = state.holes.filter(h => (h.s||0) === state.curSeries && !h.est).length;   // estimés exclus : à vérifier
     }
-  } catch(err){ $("lotProg").textContent = "Une photo est illisible : retire-la de la liste."; lot.running = false; $("lotGo").disabled = false; return; }
-  $("fShots").value = fs0; lot.running = false;
+  } catch(err){ $("lotProg").textContent = "Une photo est illisible : retire-la de la liste."; lot.running = false; $("lotGo").disabled = false; verrou(false); return; }
+  $("fShots").value = fs0; lot.running = false; verrou(false);
   lot.k = its.length - 1; lot.hidden = []; $("lotBox").hidden = true;
   lotShowNav(); refresh(); $("fAddSer").value = String(lot.k);
   $("hint").innerHTML = `<b>${its.length} séries analysées en ${((performance.now() - tLot)/1000).toFixed(1).replace(".", ",")} s.</b> Passe-les en revue avec ◀ ▶ : chaque série s'affiche sur sa photo, les impacts plus anciens en gris. Le signe ⚠ marque une série où le nombre de trous trouvés diffère des coups annoncés.`;
@@ -1924,7 +1934,7 @@ function restorePhoto(){
 $("bPrevPhoto").onclick = restorePhoto;
 $("fileCam").onchange = e => { loadFile(e.target.files[0]); e.target.value=""; };
 $("fileGal").onchange = e => { loadFile(e.target.files[0]); e.target.value=""; };
-$("fileNext").onchange = e => { const f = e.target.files[0]; e.target.value=""; if (!f) return;
+$("fileNext").onchange = e => { const f = e.target.files[0]; e.target.value=""; if (!f || occupe()) return;
   if (lot){ lotStash(); lotEnd(); }    // après la dernière série d'un lot : on reprend le fonctionnement photo par photo
   const snap = snapPhoto(), meme = !!lastFileSig && fileSig(f) === lastFileSig;
   if (!prepareNextSeries()){ loadFile(f); return; }
@@ -2177,7 +2187,7 @@ async function initStore(){
     }, err => { setSync("local", "Synchro interrompue"); });
   } else {
     store = {kind:"local", sessions: ls.get("c50_seances", [])};
-    syncBase = window.claude ? "Historique local (cet appareil)" : "Données enregistrées sur cet appareil · v36";
+    syncBase = window.claude ? "Historique local (cet appareil)" : "Données enregistrées sur cet appareil · v37";
     setSync("local", syncBase);
     renderHistory();
   }
@@ -2190,6 +2200,7 @@ function persistSessions(){
   const v = (syncBase.match(/v\d+/) || [""])[0]; syncWarn = true;
   setSync("local", "⚠ Stockage refusé : rien n'est gardé après fermeture, fais une sauvegarde .json" + (v ? " · " + v : "")); return false; }
 async function saveSession(){
+  if (occupe()) return;
   if (lot && lot.k !== lot.items.length - 1) await lotShow(lot.items.length - 1);   // revue d'un lot : tous les impacts
   const cal_mm = calMm(), dist = +$("fDist").value, shots = currentShots();
   if (!shots.length) return;
@@ -2260,7 +2271,7 @@ function renderHistory(){
   drawChart(list);
   renderCompare(list);
   $("histBody").innerHTML = list.slice().reverse().map(st => { const s = st.s;
-    return `<tr data-id="${esc(s.id)}" aria-selected="${s.id===selectedId}"><td>${fmtDate(s.date)}</td><td>${plusieurs && !$("hTireur").value ? `<b>${esc(tireurOf(s))}</b> · ` : ""}${esc(s.arme)}</td><td>${esc(s.mun||"–")}</td><td>${s.distanceM} m</td><td>${st.n}</td><td>${st.total}</td><td>${st.n?fmt(st.avg,2):"–"}</td><td>${fmt(st.sdx,1)}</td><td>${fmt(st.sdy,1)}</td><td>${fmt(st.sdr,1)}</td><td>${fmt(st.toMoa(st.sdr),2)}</td><td>${fmt(st.off,1)}</td><td>${(()=>{const f=analyzeFliers(toPts(s.shots), s.caliberMm, s.distanceM, $("fHand").value); return f?f.fliers.length:"–";})()}</td></tr>`;
+    return `<tr data-id="${esc(s.id)}" aria-selected="${s.id===selectedId}"><td>${esc(fmtDate(s.date))}</td><td>${plusieurs && !$("hTireur").value ? `<b>${esc(tireurOf(s))}</b> · ` : ""}${esc(s.arme)}</td><td>${esc(s.mun||"–")}</td><td>${esc(s.distanceM)} m</td><td>${st.n}</td><td>${st.total}</td><td>${st.n?fmt(st.avg,2):"–"}</td><td>${fmt(st.sdx,1)}</td><td>${fmt(st.sdy,1)}</td><td>${fmt(st.sdr,1)}</td><td>${fmt(st.toMoa(st.sdr),2)}</td><td>${fmt(st.off,1)}</td><td>${(()=>{const f=analyzeFliers(toPts(s.shots), s.caliberMm, s.distanceM, $("fHand").value); return f?f.fliers.length:"–";})()}</td></tr>`;
   }).join("") || `<tr><td colspan="13" class="empty" style="font-family:var(--body)">Aucune séance enregistrée pour ce filtre. Analyse une cible puis « Enregistrer dans l'historique ».</td></tr>`;
   document.querySelectorAll("#histBody tr[data-id]").forEach(tr => tr.onclick = () => { selectedId = selectedId===tr.dataset.id ? null : tr.dataset.id; confirmDel=false; delSerie=null; editInfo=false; renderHistory(); });
   renderDetail();
@@ -2347,7 +2358,7 @@ function drawChart(list){
   ticks.forEach(t => { h += `<line x1="${L}" x2="${W-R}" y1="${Y(t)}" y2="${Y(t)}" stroke="var(--line)" stroke-width="1"/>`;
     h += `<text x="${L-8}" y="${Y(t)}" text-anchor="end" dominant-baseline="middle" fill="var(--muted)" font-size="11" font-family="IBM Plex Mono, monospace">${fmt(t, m.d>1&&y1-y0<2?2:(y1-y0<10?1:0))}</text>`; });
   const every = Math.max(1, Math.ceil(pts.length/7));
-  pts.forEach((p,i) => { if (i%every===0 || i===pts.length-1) h += `<text x="${X(i)}" y="${H-12}" text-anchor="middle" fill="var(--muted)" font-size="11" font-family="IBM Plex Mono, monospace">${fmtDate(p.s.s.date).slice(0,5)}</text>`; });
+  pts.forEach((p,i) => { if (i%every===0 || i===pts.length-1) h += `<text x="${X(i)}" y="${H-12}" text-anchor="middle" fill="var(--muted)" font-size="11" font-family="IBM Plex Mono, monospace">${esc(fmtDate(p.s.s.date).slice(0,5))}</text>`; });
   const line = pts.map((p,i)=>`${i?"L":"M"}${X(i).toFixed(1)},${Y(p.v).toFixed(1)}`).join("");
   h += `<path d="${line} L${X(pts.length-1)},${Y(y0)} L${X(0)},${Y(y0)} Z" fill="var(--accent)" opacity=".10"/>`;
   h += `<path d="${line}" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`;
@@ -2397,7 +2408,7 @@ function renderDetail(){
   if (!s){ box.innerHTML = ""; return; }
   const st = sessionStats(s);
   box.innerHTML = `<div class="detail"><div>${plotSVG(st)}</div><div>
-    <h2 style="font-family:var(--display);font-weight:600;font-size:20px;margin:0 0 4px;text-transform:uppercase;letter-spacing:.04em">${fmtDate(s.date)} · ${esc(s.arme)} · ${s.distanceM} m</h2>
+    <h2 style="font-family:var(--display);font-weight:600;font-size:20px;margin:0 0 4px;text-transform:uppercase;letter-spacing:.04em">${esc(fmtDate(s.date))} · ${esc(s.arme)} · ${esc(s.distanceM)} m</h2>
     <p class="muted" style="margin:0 0 4px">Tireur : <b>${esc(tireurOf(s))}</b></p>
     <p class="muted" style="margin:0 0 10px">${esc(s.calibre||"")}${s.mun?` · ${esc(s.mun)}`:""}${s.pos?` · ${esc(s.pos)}`:""} · ${st.n} coups · ${st.total} pts (${fmt(st.dec,1)}) · ${st.x} X${s.v0?` · ${fmt(s.v0,0)} m/s${s.vsd?` (σ ${fmt(s.vsd,1)})`:""}`:""}${s.note?` · ${esc(s.note)}`:""}</p>
     <table class="disp"><thead><tr><th></th><th>mm</th><th>MOA</th><th>mrad</th></tr></thead><tbody>
@@ -2412,8 +2423,8 @@ function renderDetail(){
       <div class="field full"><label for="eTir">Tireur</label><select id="eTir">${[...new Set([...tireurs.map(t=>t.nom), tireurOf(s)])].map(v=>`<option${v===tireurOf(s)?" selected":""}>${esc(v)}</option>`).join("")}</select></div>
       <div class="field full"><label for="eMun">Munition ou recette</label><input id="eMun" list="munList" value="${esc(s.mun||"")}"></div>
       <div class="field"><label for="ePos">Position</label><select id="ePos">${[...new Set([...[...$("fPos").options].map(o=>o.value), s.pos||""])].filter(Boolean).map(v=>`<option${v===(s.pos||"")?" selected":""}>${esc(v)}</option>`).join("")}</select></div>
-      <div class="field"><label for="eV0">Vitesse moy. (m/s)</label><input id="eV0" type="number" inputmode="decimal" min="0" value="${s.v0!=null?s.v0:""}"></div>
-      <div class="field"><label for="eVsd">Écart-type vitesse</label><input id="eVsd" type="number" inputmode="decimal" min="0" value="${s.vsd!=null?s.vsd:""}"></div>
+      <div class="field"><label for="eV0">Vitesse moy. (m/s)</label><input id="eV0" type="number" inputmode="decimal" min="0" value="${s.v0!=null?esc(s.v0):""}"></div>
+      <div class="field"><label for="eVsd">Écart-type vitesse</label><input id="eVsd" type="number" inputmode="decimal" min="0" value="${s.vsd!=null?esc(s.vsd):""}"></div>
       <div class="field full"><label for="eNote">Note</label><input id="eNote" value="${esc(s.note||"")}"></div>
       <div class="row full" style="grid-column:1/-1"><button class="btn primary" id="bInfoOk">Enregistrer les modifications</button><button class="btn ghost" id="bInfoNo">Annuler</button></div>
       <div class="msg full" id="infoMsg" style="grid-column:1/-1"></div></div>` : ""}
@@ -2481,6 +2492,29 @@ async function saveFile(filename, data, mime){
 }
 $("bExport").onclick = () => saveFile(`seances-c50-${today()}.csv`, buildCSV(), "text/csv");
 $("bBackup").onclick = () => saveFile(`pointage-c50-sauvegarde-${today()}.json`, JSON.stringify({app:"pointage-c50", v:1, tireurs, sessions: store.sessions}, null, 1), "application/json");
+// v37 : une séance venue d'un fichier (« Restaurer », « Importer un tireur ») est vérifiée champ par champ avant d'entrer
+// dans l'historique. Un fichier piégé pouvait glisser du code dans la date ou la distance, affichées telles quelles, ou un
+// nombre de séries démesuré qui figeait la page. Une séance enregistrée par l'appli passe sans changement de valeur.
+const MAX_SERIES = 1000;
+function nettoieSeance(raw){
+  if (!raw || typeof raw !== "object" || !Array.isArray(raw.shots)) return null;
+  const date = typeof raw.date === "string" ? raw.date.trim() : "";
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return null;
+  const fin = v => typeof v === "number" && isFinite(v), shots = [];
+  for (const p of raw.shots){
+    if (!Array.isArray(p) || !fin(p[0]) || !fin(p[1]) || Math.abs(p[0]) > 1000 || Math.abs(p[1]) > 1000) continue;
+    const a = [p[0], p[1], Number.isInteger(p[2]) && p[2] >= 0 && p[2] < MAX_SERIES ? p[2] : 0];
+    if (fin(p[3]) && p[3] >= 0 && p[3] <= 10.9) a.push(p[3]);
+    shots.push(a);
+  }
+  const doc = {...raw, date, shots};
+  for (const k of ["arme", "mun", "pos", "calibre", "note", "tireur", "clickUnit"]) if (k in doc){
+    if (typeof doc[k] === "string") doc[k] = doc[k].slice(0, 200); else if (fin(doc[k])) doc[k] = String(doc[k]); else delete doc[k]; }
+  for (const k of ["caliberMm", "distanceM", "v0", "vsd", "clickVal", "createdAt", "v"]) if (k in doc && doc[k] !== null && !fin(doc[k])) delete doc[k];
+  const maxS = shots.reduce((m, a) => Math.max(m, a[2] + 1), 1);
+  if (!(Number.isInteger(doc.series) && doc.series >= maxS && doc.series <= MAX_SERIES)) doc.series = maxS;
+  return doc;
+}
 $("fRestore").onchange = async e => {
   const f = e.target.files[0]; e.target.value = ""; if (!f) return;
   let list; try { const o = JSON.parse(await f.text()); list = Array.isArray(o) ? o : o.sessions; } catch(err){ list = null; }
@@ -2494,8 +2528,8 @@ $("fRestore").onchange = async e => {
     saveTireurs(); renderTireurs();
   } catch(err){}
   const have = new Set(store.sessions.map(s=>s.id)); let added = 0;
-  for (const raw of list){
-    if (!raw || !Array.isArray(raw.shots) || !raw.date) continue;
+  for (const raw0 of list){
+    const raw = nettoieSeance(raw0); if (!raw) continue;
     const id = String(raw.id || ("r" + (raw.createdAt||Date.now()) + Math.random().toString(36).slice(2,6))).replace(/[^A-Za-z0-9_\-.~:@+]/g, "_");
     if (have.has(id)) continue;
     const doc = {...raw}; delete doc.id;
@@ -2517,7 +2551,7 @@ $("fImportT").onchange = async e => {
   const f = e.target.files[0]; e.target.value = ""; if (!f) return;
   let list; try { const o = JSON.parse(await f.text()); list = Array.isArray(o) ? o : o.sessions; } catch(err){ list = null; }
   const msg = $("restoreMsg"); msg.className = "msg"; msg.textContent = "";
-  list = Array.isArray(list) ? list.filter(r => r && Array.isArray(r.shots) && r.date) : null;
+  list = Array.isArray(list) ? list.map(nettoieSeance).filter(Boolean) : null;
   if (!list || !list.length){ msg.className = "msg err"; msg.textContent = "Fichier non reconnu : choisis la sauvegarde .json Pointage C50 de ce tireur."; return; }
   const noms = [...new Set(list.map(r => r.tireur).filter(Boolean))];
   pendingImport = list;
@@ -3204,8 +3238,11 @@ function lvCadTick(){
   lvCadTimer = setTimeout(lvCadTick, 2000);
 }
 $("bLvCal").onclick = async () => {
+  if (occupe()) return;
+  // v37 : la question vient AVANT de fermer le lot. Avant, « Annuler » effaçait quand même les séries cachées d'une revue de lot.
+  const aPerdre = state.holes.length || (lot && lot.hidden && lot.hidden.length);
+  if (!state.sample && aPerdre && !confirm("Le mode direct remplace la photo et les impacts de l'onglet Analyse. Continuer ?")) return;
   lotEnd();
-  if (!state.sample && state.holes.length && !confirm("Le mode direct remplace la photo et les impacts de l'onglet Analyse. Continuer ?")) return;
   // v33 : surveillance arrêtée AVANT de rendre l'automatique, pour qu'aucune image ne soit analysée pendant que la
   // caméra se règle à nouveau ; référence et bouton de surveillance coupés jusqu'à la fin du calage
   lvPause(); lvFails = 0; lvRef = false; $("bLvAuto").disabled = true;
