@@ -36,6 +36,7 @@ pas à pas, sans jargon, et propose toujours le chemin le plus simple.
 | `tests/attendu*.json` | Résultats de référence, vérifiés sur l'image et contre le comptage de l'utilisateur. |
 | `tests/verite-*.json` | Vérité terrain : positions de l'utilisateur après correction, tirées de sa sauvegarde `.json`. Base du banc d'essai. |
 | `docs/PASSATION.md` | Historique, mesures au pied à coulisse, décisions et pistes. |
+| `.github/workflows/banc.yml` | Banc d'essai (`npm test`) lancé par GitHub sur chaque demande de fusion vers `main` : voyant vert ou rouge sur la page de la demande. |
 
 ## Mise en ligne
 
@@ -45,8 +46,8 @@ puis propose la fusion.
 
 À chaque livraison :
 
-1. Incrémente le numéro de version affiché sous le titre : cherche `· v36` dans `index.html`.
-2. Incrémente le nom du cache dans `sw.js` (`pointage-c50-v36`).
+1. Incrémente le numéro de version affiché sous le titre : cherche `· v37` dans `index.html`.
+2. Incrémente le nom du cache dans `sw.js` (`pointage-c50-v37`).
 3. Dis à l'utilisateur quel numéro il doit lire sur son téléphone pour confirmer la mise à jour.
 
 Les séances sont stockées dans le `localStorage` du téléphone (`c50_seances`, `c50_settings`,
@@ -127,6 +128,9 @@ npm install
 npx playwright install chromium
 npm test
 ```
+
+Depuis la v37, GitHub lance aussi ce test sur chaque demande de fusion vers `main` (`.github/workflows/banc.yml`). Un voyant
+rouge sur la demande veut dire qu'il ne faut pas fusionner. Le voyant ne remplace pas le regard sur l'image avant `--record`.
 
 Le test rejoue la séance du 02/10/2026 et compare à `tests/attendu.json` : 9, 10 puis 9 impacts
 localisés, 265 points en automatique. Après les trois corrections manuelles de l'utilisateur, la séance vaut
@@ -246,6 +250,14 @@ réécrire la référence pour faire passer un test, c'est perdre le garde-fou.
   « Retirer le dernier coup » retire une fausse annonce en direct.
 - La rotation de la première photo n'est pas corrigée (seule la rotation entre photos d'une série l'est) :
   une photo penchée fausse la répartition horizontal/vertical, pas le score.
+- Service worker (v37) : seule une vraie page de l'appli (réponse correcte, HTML, adresse de l'appli) remplace la copie hors
+  ligne ; au-delà de 3 s de réseau, la page vient du cache et la réponse tardive met le cache à jour. Avant, une erreur 503 ou 404
+  de GitHub Pages, ou une autre page du site, remplaçait l'appli hors ligne. Vérifié sur un serveur local avec Chromium, pas sur
+  Samsung Internet.
+- Fichiers importés (v37, `nettoieSeance`) : une séance sans date AAAA-MM-JJ est ignorée ; les coups non numériques sont retirés,
+  les textes coupés à 200 caractères, les nombres invalides supprimés, `series` ramené entre le nombre de séries des coups et 1000.
+  Une sauvegarde faite par l'appli passe sans changement (15 séances du 15/11 vérifiées). Tout ce qui s'affiche passe par `esc`.
+- Pendant l'analyse d'un lot (v37), l'onglet Analyse et « Caler la cible » sont verrouillés : seul le cadre du lot reste actif.
 
 ## À ne jamais faire
 

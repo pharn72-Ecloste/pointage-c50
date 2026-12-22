@@ -515,6 +515,20 @@ Calage échoué (`calibrate()` faux) : la détection tournait quand même sur le
 (modifier, supprimer, restaurer, importer : la ligne d'état seulement ; les réglages restent silencieux). « ≈ » ne s'allume
 plus près du centre exact (aucun cordon à r = 0).
 
+## v37 (22/12/2026) : corrections de l'audit, banc automatique
+
+Audit en lecture seule du 22/12 (Claude Doc « Audit du dépôt pointage-c50 (v36) »), quatre défauts reproduits puis corrigés :
+1. `sw.js` gardait toute réponse de navigation sous le nom `index.html`, même une erreur 503 ou 404, ou une autre page du site :
+   hors ligne, l'appli affichait l'erreur. Seule une vraie page de l'appli est gardée ; une erreur du serveur sert la copie hors
+   ligne ; au-delà de 3 s de réseau, la page vient du cache (serveur local à 8 s : page en 3,5 s, mise à jour gardée pour l'ouverture
+   suivante).
+2. Une sauvegarde piégée pouvait exécuter du code (date, distance, vitesse affichées sans échappement). « Restaurer » et
+   « Importer un tireur » passent chaque séance par `nettoieSeance` ; l'affichage échappe ces champs.
+3. Pendant l'analyse d'un lot, « Photo série suivante », une autre photo ou « Enregistrer » remplaçaient l'état en cours (erreur
+   JavaScript, deux cibles mélangées, séance incomplète). L'onglet Analyse est verrouillé jusqu'à la fin du lot.
+4. « Caler la cible » fermait le lot avant de demander confirmation : « Annuler » perdait les séries cachées d'une revue.
+Banc lancé par GitHub Actions sur chaque demande de fusion. Sortie du banc identique à la v36.
+
 ## Pistes d'évolution
 
 L'utilisateur a dit avoir des idées d'évolution sans les avoir encore détaillées : demande-les lui avant de
