@@ -1,15 +1,27 @@
+// @ts-check
 // Pointage C50 : module « detection ». Code sorti tel quel de index.html en v38 (modules natifs, sans compilation).
-import { $, MAX_R, R_BLACK, ZONE_W, calMm, state } from "./commun.js";
+import { $, MAX_R, R_BLACK, ZONE_W, calMm, ctx2d, state } from "./commun.js";
 import { components, getCal, hueDist, imgToMm, morph, rgbHSV } from "./calage.js";
 import { DIFF_COL, TEX_ALIGN, diffRefine, digitAngles, lumRaster, ringPolar, texGrad, texPoints } from "./series.js";
 import { currentShots } from "./interface.js";
 
 const GRID_N = 1040, GRID_C = 0.5;   // repère cible : ±260 mm par cellules de 0,5 mm
 let INK_ON = true;            // réglage de l'encre blanche (window.__c50.setInk pour les essais)
+/** @param {unknown} v */
 const setInk = v => { INK_ON = !!v; };   // v38 : modules, un autre fichier ne peut pas réaffecter INK_ON
 // empreinte des entrées de la grille « trous » : image, calage, calibre, mode, strict (longue-vue)
+/** @returns {string | null} */
 function gridKey(){ const c = getCal(); if (!c) return null;
-  return state.img && [c.cx, c.cy, c.M.join(), c.w.join(), c.pxmm, calMm(), state.holeHue, INK_ON, !!state.lvStrict, state.img.width, state.img.height].join("|"); }
+  return state.img ? [c.cx, c.cy, c.M.join(), c.w.join(), c.pxmm, calMm(), state.holeHue, INK_ON, !!state.lvStrict, state.img.width, state.img.height].join("|") : null; }
+/**
+ * @typedef {Composante & {ux: number, uy: number, edge: number, light: boolean, a1: number, len: number, wid: number,
+ *   mm: number[], t: number, n: number}} Tache  trou candidat, mesuré au fil du tri
+ */
+/**
+ * Détection des impacts sur la photo calée (étapes 2 à 9 de CLAUDE.md).
+ * @param {boolean} [rawOnly] vrai : seulement la grille des trous de la photo (state.curGrid), aucun impact rendu
+ * @returns {Trou[]} impacts, px image
+ */
 function detectHoles(rawOnly){
   const cal = getCal(), img = state.img; if (!cal || !img) return [];
   const prevGrid = !rawOnly && state.curSeries > 0 ? state.prevGrid : null;
@@ -17,7 +29,7 @@ function detectHoles(rawOnly){
   const s = Math.min(1, 3.5/cal.pxmm);                 // ~3,5 px/mm de travail
   const W = Math.max(1,Math.round(img.width*s)), H = Math.max(1,Math.round(img.height*s));
   const c = document.createElement("canvas"); c.width=W; c.height=H;
-  const cx2 = c.getContext("2d", {willReadFrequently:true}); cx2.drawImage(img,0,0,W,H);
+  const cx2 = ctx2d(c); cx2.drawImage(img,0,0,W,H);
   const rgba = cx2.getImageData(0,0,W,H).data;
   const pm = cal.pxmm*s, Mi = cal.Mi, ccx = cal.cx*s, ccy = cal.cy*s;
   const colN = Math.max(Math.hypot(cal.M[0],cal.M[2]), Math.hypot(cal.M[1],cal.M[3]))*s;
@@ -27,7 +39,7 @@ function detectHoles(rawOnly){
   const bw=x1-x0+1, bh=y1-y0+1; if (bw<4||bh<4) return [];
   const N = bw*bh, rr = new Float32Array(N), UX = new Float32Array(N), UY = new Float32Array(N);
   const needHSV = state.holeHue != null;     // v36 : teinte, saturation, valeur ne servent qu'au mode « trou modèle »
-  const gv = new Uint8Array(N), hue = needHSV ? new Float32Array(N) : null, sat = needHSV ? new Float32Array(N) : null, val = needHSV ? new Float32Array(N) : null;
+  const gv = new Uint8Array(N), hue = new Float32Array(needHSV ? N : 0), sat = new Float32Array(needHSV ? N : 0), val = new Float32Array(needHSV ? N : 0);
   for (let y=0;y<bh;y++) for (let x=0;x<bw;x++){
     const i=y*bw+x, j=((y+y0)*W + x+x0)*4, R=rgba[j], G=rgba[j+1], B=rgba[j+2];
     gv[i] = (R*77+G*150+B*29)>>8; if (needHSV){ const h = rgbHSV(R,G,B); hue[i]=h[0]; sat[i]=h[1]; val[i]=h[2]; }
@@ -40,9 +52,10 @@ function detectHoles(rawOnly){
   //    vide sombre du pas de tir, bois d'une table, tapis… On compare chaque pixel à la teinte locale attendue du papier.
   const holeHue = state.holeHue;          // seulement si l'utilisateur a touché un trou modèle
   state.holeHueUsed = holeHue;
-  let mask = new Uint8Array(N), kk; const ink = new Uint8Array(N);
+  /** @type {Uint8Array} */ let mask = new Uint8Array(N);
+  let kk = 1; const ink = new Uint8Array(N);
   const dark = new Uint8Array(N);          // pixels du vide : là où la balle est réellement passée
-  const gradRef = {T:32};
+  const gradRef = {T:32, tenWhite:false};
   if (holeHue != null){
     state.detectMode = "couleur";
     for (let i=0;i<N;i++) mask[i] = (rr[i]<255 && sat[i]>0.36 && val[i]>0.12 && val[i]<0.8 && hueDist(hue[i],holeHue)<22) ? 1 : 0;
@@ -67,6 +80,7 @@ function detectHoles(rawOnly){
         k = cls*GRID*GRID + cyg*GRID + cxg; chist[cls*64+(v>>2)]++; ch1[cls*64+(c1[i]>>2)]++; ch2[cls*64+(c2[i]>>2)]++; ccnt[cls]++; }
       key[i]=k; hist[k*64+(v>>2)]++; h1[k*64+(c1[i]>>2)]++; h2[k*64+(c2[i]>>2)]++; cnt[k]++;
     }
+    /** @param {Uint32Array} h @param {number} off @param {number} tot @returns {number} médiane (niveau 0–255) */
     const medH = (h, off, tot) => { let acc=0; const half=tot/2; for (let b=0;b<64;b++){ acc+=h[off+b]; if (acc>=half) return b*4+2; } return 128; };
     const gMed = [0,1,2].map(c => ccnt[c] ? [medH(chist,c*64,ccnt[c]), medH(ch1,c*64,ccnt[c]), medH(ch2,c*64,ccnt[c])] : [[40,40,200][c],128,128]);
     const med = new Float32Array(NK), m1 = new Float32Array(NK), m2 = new Float32Array(NK), minCnt = Math.max(60, 25*pm*pm);
@@ -82,8 +96,10 @@ function detectHoles(rawOnly){
     const tenBlack = gMed[0][0] <= 128, INK_C = 7;
     // Seulement là où les chiffres sont imprimés (axes, à 37,5 / 62,5 / 87,5 mm) : appliquée à tout le noir, la règle
     // effaçait aussi les trous du 11/10, dont le fond a presque la teinte du papier (28 → 14 coups retrouvés sur 30).
+    /** @param {number} i */
     const inDigit = i => { const ax = Math.abs(UX[i]), ay = Math.abs(UY[i]), rad = Math.max(ax, ay);
       return Math.min(ax, ay) < 7 && [37.5, 62.5, 87.5].some(R => Math.abs(rad - R) < 8); };
+    /** @param {number} i @param {number} k */
     const isInk = (i, k) => { if (k >= NB) return false; const cls = Math.floor(k/(GRID*GRID));
       if (!(cls === 1 || (cls === 0 && tenBlack)) || !inDigit(i)) return false;
       return gv[i] > med[k] + 12 && Math.abs(c1[i]-gMed[2][1]) <= INK_C && Math.abs(c2[i]-gMed[2][2]) <= INK_C; };
@@ -111,6 +127,7 @@ function detectHoles(rawOnly){
   const rawMask = mask;                   // masque avant ouverture : sert à reconnaître une bande (élastique)
   // 2) ouverture : efface traits de crayon, anneaux, chiffres
   let opened = morph(morph(mask, bw, bh, kk, true), bw, bh, kk, false);
+  /** @param {number} i @returns {number} case de la grille, −1 hors grille */
   const cellOf0 = i => { const gx = Math.floor((UX[i]+260)/GRID_C), gy = Math.floor((UY[i]+260)/GRID_C); return gx>=0&&gy>=0&&gx<GRID_N&&gy<GRID_N ? gy*GRID_N+gx : -1; };
   // Chiffre imprimé qui survit au nettoyage : candidat centré sur l'emplacement d'un chiffre, fait surtout d'encre
   // claire et neutre (ink) et presque sans sombre. On l'efface avant la mémoire « déjà troué » : sinon un coup tombé plus
@@ -121,7 +138,7 @@ function detectHoles(rawOnly){
   // Écarter les pixels un à un faisait reculer le banc (11/10 : 28 → 25).
   if (INK_ON && holeHue == null){ const {comps: cc} = components(opened, bw, bh);
     if (!rawOnly && !state.inkGrid) state.inkGrid = new Uint8Array(GRID_N*GRID_N);
-    const vu = state.inkGrid ? morph(state.inkGrid, GRID_N, GRID_N, 4, false) : null;
+    const inkGrid = state.inkGrid, vu = inkGrid ? morph(inkGrid, GRID_N, GRID_N, 4, false) : null;
     for (const cp of cc){ let sx=0, sy=0, ni=0, nd=0; for (const k of cp.px){ sx += UX[k]; sy += UY[k]; if (ink[k]) ni++; if (dark[k]) nd++; }
       const ax = Math.abs(sx/cp.area), ay = Math.abs(sy/cp.area), rad = Math.max(ax, ay);
       // centré sur l'emplacement imprimé à 3 mm près : les chiffres du 01/11 le sont à 2,5 mm, les vrais trous tombés
@@ -137,7 +154,7 @@ function detectHoles(rawOnly){
       // chiffres du 01/11 qui n'apparaissent qu'après la photo 1, 48 mm² au plus. Seuil : 85 % de la section de l'ogive.
       // En mode Longue-Vue (state.lvStrict), pas d'exception : une fausse annonce vocale gêne plus qu'un coup à ajouter.
       if (prevGrid && !rawOnly && !dejaVu && !state.lvStrict && cp.area/(pm*pm) >= 0.85*Math.PI*(cal_mm/2)**2){ inkKept = true; continue; }
-      for (const k of cp.px){ opened[k] = 0; if (!rawOnly){ const c = cellOf0(k); if (c >= 0) state.inkGrid[c] = 1; } } } }
+      for (const k of cp.px){ opened[k] = 0; if (!rawOnly && inkGrid){ const c = cellOf0(k); if (c >= 0) inkGrid[c] = 1; } } } }
   // masque des trous reporté dans le repère de la cible (sert à comparer deux photos)
   const grid = new Uint8Array(GRID_N*GRID_N), cellOf = new Int32Array(N).fill(-1);
   for (let i=0;i<N;i++){ const gx=Math.floor((UX[i]+260)/GRID_C), gy=Math.floor((UY[i]+260)/GRID_C);
@@ -154,7 +171,8 @@ function detectHoles(rawOnly){
     const k2 = Math.max(1, Math.round(0.6*pm));
     opened = morph(morph(opened, bw, bh, k2, true), bw, bh, k2, false);
   }
-  const {comps} = components(opened, bw, bh);
+  /** @type {Tache[]} */
+  const comps = components(opened, bw, bh).comps.map(c => Object.assign(c, {ux: 0, uy: 0, edge: 0, light: false, a1: 0, len: 0, wid: 0, mm: [0, 0], t: 0, n: 1}));
   // 3) tri par la forme : un trou a un bord net, une taille compatible avec l'ogive, et ne sort pas du cadre
   //    Ouverture visible mesurée au pied à coulisse : 5 à 8 mm pour du 9 mm, soit 0,55 à 0,9 calibre ;
   //    avec la couronne de fibres arrachées, jusqu'à 1,2 calibre.
@@ -162,17 +180,19 @@ function detectHoles(rawOnly){
   const edgeMin = Math.max(10, 0.3*gradRef.T);
   // touche le bord de la photo (marge de 4 mm : porte-cible, main, ombre) ou, sur une image recadrée sur le champ
   // d'une longue-vue (lvCrop), le bord du champ (3 mm)
+  /** @param {Composante} cp */
   const touchesEdge = cp => { const mg = Math.round(4*pm);
     if (cp.minx + x0 <= mg || cp.miny + y0 <= mg || cp.maxx + x0 >= W-1-mg || cp.maxy + y0 >= H-1-mg) return true;
     if (!img.field) return false;
-    const F = img.field, NA = F.r ? F.r.length : 0, m3 = 3*cal.pxmm;
+    const F = img.field, Fr = F.r, NA = Fr ? Fr.length : 0, m3 = 3*cal.pxmm;
     return cp.px.some(k => { const X = (k%bw + x0 + 0.5)/s - F.cx, Y = (((k/bw)|0) + y0 + 0.5)/s - F.cy;
-      const rl = NA ? F.r[Math.round(((Math.atan2(Y, X) + 2*Math.PI) % (2*Math.PI)) / (2*Math.PI) * NA) % NA] : F.R;
+      const rl = Fr && NA ? Fr[Math.round(((Math.atan2(Y, X) + 2*Math.PI) % (2*Math.PI)) / (2*Math.PI) * NA) % NA] : F.R;
       return Math.hypot(X, Y) > rl - m3; }); };
   // v35 : élastique tendu en haut du carton (20/11, 11/12). Sur le masque brut, c'est une bande de plus de 150 mm de large
   // et au moins deux fois moins haute ; un morceau qui survit au nettoyage ressemble à un trou du clair. Un vrai trou du clair
   // peut toucher une grande tache brute (04/10, 11/10 : fond du pas de tir, 250 à 300 mm dans les deux sens), d'où la forme exigée.
   const raw = holeHue == null ? components(rawMask, bw, bh) : null;
+  /** @param {Composante} cp */
   const isBand = cp => { if (!raw) return false; const rc = raw.comps[raw.lab[cp.px[0]] - 1]; if (!rc) return false;
     const rw = (rc.maxx-rc.minx+1)/pm, rh = (rc.maxy-rc.miny+1)/pm; if (!(rw > 150 && rh < 0.5*rw)) return false;
     let sx=0, sy=0; for (const k of cp.px){ sx += UX[k]; sy += UY[k]; } return Math.hypot(sx/cp.area, sy/cp.area) > R_BLACK + 5; };
@@ -211,15 +231,18 @@ function detectHoles(rawOnly){
   });
   // Aire d'un trou isolé, estimée séparément sur le noir et sur le clair : dans le noir, la couronne de fibres
   // blanches s'ajoute à l'ouverture ; sur le clair, seule l'ouverture ressort.
+  /** @param {number[]} arr @returns {number} 40e centile */
   const pct = arr => { const a = arr.slice().sort((x,y)=>x-y); return a[Math.floor((a.length-1)*0.4)]; };
   blobs.forEach(b => { let sx=0, sy=0; for (const k of b.px){ sx += UX[k]; sy += UY[k]; } const r = Math.hypot(sx/b.area, sy/b.area);
     b.light = r > R_BLACK || (r < ZONE_W && gradRef.tenWhite); });
+  /** @param {number} v */
   const clampA = v => Math.min(aHi, Math.max(aLo, v));
   const aD = blobs.filter(b=>!b.light).map(b=>b.area), aL = blobs.filter(b=>b.light).map(b=>b.area);
   let a1D = aD.length >= 3 ? clampA(pct(aD)) : null, a1L = aL.length >= 3 ? clampA(pct(aL)) : null;
   if (holeHue != null){ const all = blobs.map(b=>b.area); a1D = a1L = all.length ? clampA(pct(all)) : Math.PI*(0.36*cal_mm*pm)**2; }
   if (a1D == null && a1L == null){ a1D = aD.length ? clampA(pct(aD)) : Math.PI*(0.45*cal_mm*pm)**2; a1L = aL.length ? clampA(pct(aL)) : 0.6*a1D; }
-  else if (a1D == null) a1D = clampA(1.65*a1L); else if (a1L == null) a1L = clampA(0.6*a1D);
+  else if (a1D == null && a1L != null) a1D = clampA(1.65*a1L); else if (a1L == null && a1D != null) a1L = clampA(0.6*a1D);
+  if (a1D == null || a1L == null) throw new Error("Aire d'un trou isolé non estimée");   // impossible : chaque cas ci-dessus la fixe
   if (holeHue == null) a1L = Math.max(a1L, 0.5*a1D);
   if (prevGrid && state.a1mm){ a1D = state.a1mm.D*pm*pm; a1L = state.a1mm.L*pm*pm; }          // aires apprises sur la 1re photo
   else if (!prevGrid) state.a1mm = {D: a1D/(pm*pm), L: a1L/(pm*pm)};
@@ -229,7 +252,7 @@ function detectHoles(rawOnly){
   // 4) nombre d'impacts par trou : proportionnel à l'aire, ou réparti pour atteindre le nombre de coups tirés
   const tear = holeHue != null ? 1.6 : 1.25;   // une déchirure à plusieurs impacts montre plus de vide que la somme des trous
   // longueur du trou le long de son grand axe (en mm) : deux impacts presque superposés donnent un trou allongé
-  blobs.forEach(b => { let sx=0, sy=0, n=b.px.length; const xs=[], ys=[];
+  blobs.forEach(b => { let sx=0, sy=0, n=b.px.length; /** @type {number[]} */ const xs=[], ys=[];
     for (const k of b.px){ const x=k%bw, y=(k/bw)|0; xs.push(x); ys.push(y); sx+=x; sy+=y; }
     const mx=sx/n, my=sy/n; let cxx=0, cyy=0, cxy=0; for (let i=0;i<n;i++){ const dx=xs[i]-mx, dy=ys[i]-my; cxx+=dx*dx; cyy+=dy*dy; cxy+=dx*dy; }
     const th = 0.5*Math.atan2(2*cxy, cxx-cyy), c=Math.cos(th), sn=Math.sin(th); let lo=1e9, hi=-1e9, lo2=1e9, hi2=-1e9;
@@ -247,7 +270,7 @@ function detectHoles(rawOnly){
       if (v>bv){bv=v;bi=i;} }); if (bi<0) break; blobs[bi].n++; rest--; }
     missing = rest;
   }
-  const holes=[];
+  /** @type {Trou[]} */ const holes=[];
   for (const cp of blobs){
     // centre de l'impact : sur l'ouverture (le vide), pas sur les fibres arrachées qui partent d'un seul côté
     const dk = cp.px.filter(k => dark[k]), src = dk.length >= 0.3*cp.px.length ? dk : cp.px;
@@ -264,12 +287,13 @@ function detectHoles(rawOnly){
   if (pg && missing > 0){
     const {lab, comps: fc} = components(full, bw, bh);
     const placed = holes.map(h => ({h, x:(h.x*s - x0 - 0.5), y:(h.y*s - y0 - 0.5)}));
+    /** @type {{c: Composante, a1mm: number, surplus: number, inside: {h: Trou, x: number, y: number}[], fresh: boolean, extra: number}[]} */
     const tears = [];
     for (const c of fc){
       // v28 : une « déchirure » qui touche le bord de la photo ou du champ de l'oculaire n'en est pas une. Le 06/11, faute
       // de trou nouveau, 11 coups annoncés partaient sur le bord du champ, à 12–15 cm du centre, hors du carton.
       if (touchesEdge(c)) continue;
-      const now = new Set(), old = new Set(); let sx=0, sy=0;
+      /** @type {Set<number>} */ const now = new Set(), old = new Set(); let sx=0, sy=0;
       for (const k of c.px){ const ce = cellOf[k]; if (ce < 0) continue; now.add(ce); if (pg[ce]) old.add(ce); sx += UX[k]; sy += UY[k]; }
       const r = Math.hypot(sx/c.area, sy/c.area), a1mm = (r > R_BLACK || (r < ZONE_W && gradRef.tenWhite) ? a1L : a1D)/(pm*pm);
       const inside = placed.filter(p => { const x = Math.round(p.x), y = Math.round(p.y); return x>=0 && y>=0 && x<bw && y<bh && lab[y*bw + x] === c.id; });
@@ -278,7 +302,7 @@ function detectHoles(rawOnly){
       if (surplus >= 0.4*a1mm) tears.push({c, a1mm, surplus, inside, fresh: !old.size, extra: 0});
     }
     while (missing > 0){
-      let t = null; for (const u of tears) if (u.surplus - u.extra*u.a1mm >= 0.4*u.a1mm && (!t || u.surplus - u.extra*u.a1mm > t.surplus - t.extra*t.a1mm)) t = u;
+      /** @type {typeof tears[number] | null} */ let t = null; for (const u of tears) if (u.surplus - u.extra*u.a1mm >= 0.4*u.a1mm && (!t || u.surplus - u.extra*u.a1mm > t.surplus - t.extra*t.a1mm)) t = u;
       if (!t) break; t.extra++; missing--;
     }
     const exm = morph(pg, GRID_N, GRID_N, 2, false), rIn = (cal_mm/2)*pm;
@@ -312,7 +336,9 @@ function detectHoles(rawOnly){
   state.lastDetect = {blobs: blobs.length, total: holes.length, rejected, missing, a1mm: [a1D/(pm*pm), a1L/(pm*pm)].map(v=>Math.round(v)), dbg: blobs.map(b=>[Math.round(b.mm[0]), Math.round(b.mm[1]), b.light?'L':'D', +b.t.toFixed(2), +b.len.toFixed(1), +b.wid.toFixed(1), b.n])};
   return holes;
 }
+/** @param {number[][]} pts @returns {number[]} */
 function centroid(pts){ let x=0,y=0; for(const p of pts){x+=p[0];y+=p[1];} return [x/pts.length, y/pts.length]; }
+/** n centres de pts (k-means, 12 tours). @param {number[][]} pts @param {number} n @returns {number[][]} */
 function kmeans(pts, n){
   const C=[pts[0].slice()];
   while (C.length<n){ let bi=0, bd=-1;
@@ -328,26 +354,30 @@ function kmeans(pts, n){
 
 // ---------- séries ----------
 const SERIES_C = ["#22D3EE","#FACC15","#F472B6","#A3E635","#FB923C","#E5E7EB","#60A5FA","#C084FC"];
+/** @param {number | undefined} s série */
 const serColor = s => SERIES_C[(s||0) % SERIES_C.length];
+/** @returns {Trou[]} impacts des séries précédentes et nouveaux impacts de cette photo */
 function detectAndMerge(){
   const old = state.holes.filter(h => (h.s||0) < state.curSeries);
   return old.concat(diffRefine(detectHoles()).map(h => ({...h, s: state.curSeries})));
 }
+/** Prépare la photo suivante d'une série. @returns {boolean} faux sans calage ou sans grille des trous */
 function prepareNextSeries(){
   const cal = getCal(); if (!cal || !state.img) return false;
   if (!(state.curGrid && state.curGridKey && state.curGridImg === state.img && state.curGridKey === gridKey())) detectHoles(true);   // v36 : grille déjà calculée sur cette image, ce calage
-  state.prevHoleGrid = state.curGrid.slice();     // trous réellement vus sur cette photo (sans les disques ci-dessous)
+  const cg = state.curGrid; if (!cg) return false;   // v41 : grille absente (cible hors de l'image), avant une erreur
+  state.prevHoleGrid = cg.slice();     // trous réellement vus sur cette photo (sans les disques ci-dessous)
   state.prevDigits = digitAngles(cal);            // orientation de la cible, pour recaler la photo suivante
   // anneaux de chiffres (v22) : relevés sur le calage brut de la photo, avant recalage, avec la rotation qui l'amène sur
   // la photo 1. Le décalage donné par les trous déplace le centre de près de 1 mm : relevés dans le repère recalé, les
   // anneaux se ressemblaient moins d'une photo à l'autre (corrélation 0,5 au lieu de 0,8) et l'angle s'égarait.
   const ref = state.ringRef && state.ringRef.img === state.img ? state.ringRef : null;
   state.prevRings = ref ? ref.rings : ringPolar(cal); state.prevRingTh = ref ? ref.th : 0;
-  const G = GRID_N, grid = state.curGrid.slice(), rc = Math.ceil((calMm()/2 + 0.5)/GRID_C);
+  const G = GRID_N, grid = cg.slice(), rc = Math.ceil((calMm()/2 + 0.5)/GRID_C);
   currentShots().forEach(p => { const cx = Math.floor((p.x+260)/GRID_C), cy = Math.floor((-p.y+260)/GRID_C);
     for (let dy=-rc;dy<=rc;dy++) for (let dx=-rc;dx<=rc;dx++){ if (dx*dx+dy*dy > rc*rc) continue;
       const x=cx+dx, y=cy+dy; if (x>=0&&y>=0&&x<G&&y<G) grid[y*G+x]=1; } });
-  const pts = []; let tot = 0; for (let i=0;i<grid.length;i++) if (grid[i]) tot++;
+  /** @type {number[][]} */ const pts = []; let tot = 0; for (let i=0;i<grid.length;i++) if (grid[i]) tot++;
   const stride = Math.max(1, Math.floor(tot/3000)); let k = 0;
   for (let i=0;i<grid.length;i++) if (grid[i] && (k++ % stride === 0)) pts.push([(i%G + 0.5)*GRID_C - 260, (Math.floor(i/G) + 0.5)*GRID_C - 260]);
   state.prevGrid = grid; state.prevPts = pts; state.prevTex = TEX_ALIGN ? texPoints(texGrad(cal, 105)) : null;

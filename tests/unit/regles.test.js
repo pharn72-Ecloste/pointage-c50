@@ -42,6 +42,6 @@ test("types/elements.d.ts à jour avec les id de index.html (sinon : node outils
   assert.equal(r.status, 0, r.stderr || r.stdout);
 });
 
-test("les modules typés le restent (lot 2 : commun, score, calage, donnees, main)", () => {
-  for (const f of ["commun", "score", "calage", "donnees", "main"]) assert.match(lire(`src/${f}.js`), /^\/\/ @ts-check\n/, f);
+test("les dix modules typés le restent (lot 2)", () => {
+  for (const f of ["commun", "score", "calage", "detection", "series", "interface", "donnees", "historique", "longue-vue", "main"]) assert.match(lire(`src/${f}.js`), /^\/\/ @ts-check\n/, f);
 });

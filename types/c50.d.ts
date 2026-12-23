@@ -35,6 +35,9 @@ interface Calage {
 /** Anneau relevé par refineCalib : rayon nominal R, rayon mesuré R0, décalage de son centre (dx, dy), en mm. */
 interface MesureAnneau { R: number; R0: number; dx: number; dy: number; n: number; sd: number }
 
+/** Composante connexe d'un masque (components) : pixels (indices), boîte englobante, aire. */
+interface Composante { id: number; area: number; minx: number; maxx: number; miny: number; maxy: number; touch: boolean; px: number[] }
+
 /** Impact sur la photo, en pixels image. */
 interface Trou extends Point {
   /** série (0 = première) */
@@ -75,7 +78,8 @@ interface PointsCoup {
 
 /** Séance enregistrée (localStorage c50_seances, sauvegardes .json). Champs facultatifs selon la version qui l'a écrite. */
 interface Seance {
-  id: string;
+  /** texte ; un nombre dans une séance très ancienne restaurée avant la v37 */
+  id: string | number;
   date: string;
   shots: CoupSauve[];
   series?: number;
@@ -91,7 +95,52 @@ interface Arme { arme: string; cal: string; dist: number | string; click?: numbe
 /** Tireur (c50_tireurs) : le premier est le propriétaire du téléphone. */
 interface Tireur { nom: string; armes: Arme[] }
 
-/** État de l'analyse en cours (src/commun.js). Les champs des modules pas encore typés restent ouverts. */
+/** Champ de l'oculaire d'une longue-vue sur une image recadrée (lvCrop) : centre, rayon, et rayon réel par angle. */
+interface ChampOculaire { cx: number; cy: number; R: number; r: number[] | null }
+
+/** Image de travail : un canvas, avec le champ de l'oculaire quand la photo a été prise à la longue-vue. */
+interface HTMLCanvasElement { field?: ChampOculaire | undefined }
+
+/** Relevé de luminance tous les 0,5 mm dans le repère de la cible, sur ±half mm (NaN hors image). */
+interface ReleveLum { n: number; half: number; v: Float32Array }
+/** Relief (gradient de luminance), même grille que ReleveLum. */
+interface ReleveGrad { n: number; half: number; g: Float32Array }
+/** Couleur Lab, même grille ; lk : recalage affine appliqué (lkAlign). */
+interface ReleveCouleur { n: number; half: number; L: Float32Array; A: Float32Array; B: Float32Array; lk?: number[] }
+/** Assombrissement depuis la photo précédente (diffMap). */
+interface CarteDiff { n: number; half: number; D: Float32Array; thr: number; cur: Float32Array }
+/** Maximum local du changement de couleur, mm ; w : valeur pondérée (chiffre, ancien trou). */
+interface PicCouleur { x: number; y: number; v: number; w: number }
+/** Changement de couleur depuis l'image précédente (colorDiff). */
+interface CarteCouleur {
+  n: number; half: number; S: Float32Array; peaks: PicCouleur[]; Ca: ReleveCouleur;
+  tm: number[]; lk: number[] | null; flou: string;
+}
+
+/** Coup reporté d'une photo à la suivante (mode séries), position en mm. */
+interface CoupReporte {
+  mm: Coup; s: number;
+  split?: boolean | undefined; o?: number | undefined; manual?: boolean | undefined; est?: boolean | undefined; diff?: boolean | undefined;
+}
+
+/** Compte rendu du contrôle par la photo précédente (diffRefine, colRefine). */
+interface InfoDiff {
+  veto: number; ajout: number;
+  ms?: number[]; tm?: number[]; couleur?: boolean; flou?: string; lk?: number[] | null; pics?: number[][];
+}
+/** Compte rendu de la dernière détection (detectHoles), affiché et lu par les tests. */
+interface InfoDetection {
+  blobs: number; total: number; missing: number; clips?: number;
+  rejected: { bord: number; flou: number; taille: number; chiffre: number; ombre: number; bande: number };
+  a1mm?: number[]; dbg?: (number | string)[][]; diff?: InfoDiff;
+}
+/** Recalage de la photo sur la précédente (alignToPrev). rot en °, tx, ty en mm. */
+interface InfoRecalage {
+  rot: number; tx: number; ty: number; gain: number; chiffres: boolean; source: string | null;
+  corr: number | null; pic: number | null;
+}
+
+/** État de l'analyse en cours (src/commun.js). */
 interface Etat {
   img: HTMLCanvasElement | null;
   handles: Poignees | null;
@@ -102,11 +151,58 @@ interface Etat {
   /** pile d'annulation (états sérialisés en JSON) */
   undo: string[];
   sample: boolean;
-  calInfo?: MesureAnneau[];
-  calSuspect?: boolean;
-  curSeries?: number;
-  [autre: string]: unknown;
+  calInfo?: MesureAnneau[] | undefined;
+  calSuspect?: boolean | undefined;
+  /** série en cours (0 = première) */
+  curSeries: number;
+  /** teinte (°) du trou modèle touché par l'utilisateur ; null : détection par la forme */
+  holeHue?: number | null;
+  holeHueUsed?: number | null | undefined;
+  detectMode?: string;
+  lastDetect?: InfoDetection | null | undefined;
+  lastAlign?: InfoRecalage | null;
+  fileSig?: string | null;
+  /** grilles 1040 × 1040 (cases de 0,5 mm) : trous de cette photo, de la précédente, chiffres déjà pris pour des trous */
+  curGrid?: Uint8Array;
+  curGridKey?: string | null;
+  curGridImg?: HTMLCanvasElement | null;
+  prevGrid?: Uint8Array | null;
+  prevHoleGrid?: Uint8Array | null;
+  inkGrid?: Uint8Array | null;
+  /** aires d'un trou isolé apprises sur la 1re photo, mm² (noir, clair) */
+  a1mm?: { D: number; L: number } | null;
+  prevDigits?: (number | null)[] | null;
+  prevRings?: Float32Array | null;
+  prevRingTh?: number;
+  ringRef?: { img: HTMLCanvasElement | null; rings: Float32Array | null; th: number } | null;
+  /** points des trous de la photo précédente, mm */
+  prevPts?: number[][] | null;
+  prevTex?: Float32Array | null;
+  prevLum?: ReleveLum | null;
+  prevCol?: { img: HTMLCanvasElement | null; cal: Calage; raster?: ReleveCouleur | null; avgN?: number } | null;
+  carry?: CoupReporte[] | null;
+  /** mode Longue-Vue : marge d'exclusion autour de l'existant (cases), règles plus strictes */
+  exclCells?: number;
+  lvStrict?: boolean;
 }
 
-/** Fonctions internes exposées aux tests (tests/*.cjs) par src/main.js. */
-interface Window { __c50?: Record<string, unknown> }
+/** Fonctions internes exposées aux tests (tests/*.cjs) par src/main.js, et réglages d'essai lus au chargement. */
+interface Window {
+  __c50?: Record<string, unknown>;
+  __noTex?: boolean; __noDiff?: boolean; __noCol?: boolean;
+  __colRatio?: number; __colOld?: number; __lvStack?: number; __lvAvg?: number; __lvConfirm?: number;
+}
+
+// Réglages de caméra de la spécification « Image Capture » (Chrome Android), absents des types DOM de TypeScript.
+interface MediaSettingsRangeC50 { max: number; min: number; step?: number }
+interface MediaTrackCapabilities {
+  zoom?: MediaSettingsRangeC50; iso?: MediaSettingsRangeC50; focusDistance?: MediaSettingsRangeC50;
+  exposureMode?: string[]; whiteBalanceMode?: string[]; focusMode?: string[];
+}
+interface MediaTrackSettings { zoom?: number; iso?: number; focusDistance?: number; exposureMode?: string; whiteBalanceMode?: string; focusMode?: string }
+interface MediaTrackConstraintSet { zoom?: number; iso?: number; focusDistance?: number; exposureMode?: string; whiteBalanceMode?: string; focusMode?: string }
+/** Safari ancien : AudioContext préfixé. */
+interface Window { webkitAudioContext?: typeof AudioContext }
+
+/** Page hébergée par Claude : window.claude.use("db") et use("downloads") (absent dans l'appli autonome). */
+interface Window { claude?: { use?: (nom: string) => Promise<unknown> } }

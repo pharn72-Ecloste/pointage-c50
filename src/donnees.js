@@ -14,7 +14,9 @@ function esc(s){ return String(s).replace(/[&<>"']/g, c => ENTITES[c] ?? c); }
 /** Séance lue dans un fichier, après vérification : champs connus nettoyés, autres champs gardés tels quels. */
 /**
  * @typedef {Record<string, unknown> & {date: string, shots: CoupSauve[], series: number,
- *   arme?: string, mun?: string, pos?: string, calibre?: string, note?: string, tireur?: string, clickUnit?: string}} SeanceVerifiee
+ *   arme?: string, mun?: string, pos?: string, calibre?: string, note?: string, tireur?: string, clickUnit?: string,
+ *   caliberMm?: number | null, distanceM?: number | null, v0?: number | null, vsd?: number | null, clickVal?: number | null,
+ *   createdAt?: number | null, v?: number | null}} SeanceVerifiee
  */
 
 /** @param {unknown} v @returns {v is number} */
