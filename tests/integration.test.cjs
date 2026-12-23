@@ -259,15 +259,14 @@ test("barre Stand (v44) : score en bas d'écran, coups en − / +, écran allum�
   await page.setInputFiles("#fileNextCam", photo(3)); await serie(2);
   b = await barre();
   assert.match(b.score, /46 série 3 142 \/ 150 au total · entre 142 et 143/);
-  // − / + : rien ne change tant qu'on touche, puis « Coups » reçoit le nombre ; retour à 5 : mêmes points
+  // − / + (v45) : règle la prochaine série seulement ; la photo affichée et ses points ne bougent pas
   await page.tap("#stPlus"); await page.tap("#stPlus");
   assert.equal(await page.textContent("#stNb"), "7");
+  await page.waitForTimeout(1000);
   assert.equal(await page.inputValue("#fShots"), "5");
-  await page.waitForFunction(() => /** @type {HTMLInputElement} */ (document.getElementById("fShots")).value === "7");
-  await page.tap("#stMoins"); await page.tap("#stMoins");
-  await page.waitForFunction(() => /** @type {HTMLInputElement} */ (document.getElementById("fShots")).value === "5");
-  await page.waitForTimeout(300);
   assert.match((await barre()).score, /46 série 3 142 \/ 150/);
+  await page.tap("#stMoins"); await page.tap("#stMoins");
+  assert.equal(await page.textContent("#stNb"), "5");
   // onglet Historique : l'écran n'est plus gardé allumé ; retour à l'analyse : il l'est de nouveau
   await page.tap("#tab-hi"); await page.waitForFunction(() => /** @type {Window & { __verrous?: { actifs: number } }} */ (window).__verrous?.actifs === 0);
   await page.tap("#tab-an"); await page.waitForFunction(() => /** @type {Window & { __verrous?: { actifs: number } }} */ (window).__verrous?.actifs === 1);
@@ -292,6 +291,166 @@ test("barre Stand (v44) : score en bas d'écran, coups en − / +, écran allum�
   h = await seances();
   assert.equal(h.length, 2);
   assert.equal(await page.isHidden("#brouillonBox"), true);
+  assert.deepEqual(erreurs, []);
+  await contexte.close();
+});
+
+// ---------- v45 : défauts de la v44 trouvés par le contrôle (brouillon et barre Stand) ----------
+/** Contexte de téléphone neuf ; `init` tourne avant l'appli à chaque chargement. @param {(() => void) | undefined} [init] */
+async function telephone(init) {
+  const contexte = await navigateur.newContext({ viewport: { width: 360, height: 720 }, isMobile: true, hasTouch: true });
+  if (init) await contexte.addInitScript(init);
+  const page = await contexte.newPage();
+  /** @type {string[]} */ const erreurs = [];
+  page.on("pageerror", e => erreurs.push(e.message));
+  await page.goto(serveur.url);
+  await appliPrete(page);
+  return { contexte, page, erreurs };
+}
+const photo20 = (/** @type {number} */ i) => path.join(RACINE, "tests", "photos", `2026-11-20_photo${i}.jpg`);
+/** Attend la série k (0 = première) avec au moins 5 impacts. @param {import("playwright").Page} page @param {number} k */
+const serieVue = (page, k) => page.waitForFunction(n => {
+  const e = /** @type {{ curSeries: number, holes: { s?: number }[] } | undefined} */ (window.__c50?.state);
+  return !!e && e.curSeries === n && e.holes.filter(h => (h.s || 0) === n).length >= 5;
+}, k, { timeout: PRET_MS });
+/** @param {import("playwright").Page} page @returns {Promise<{ id: string, tireur?: string, shots: unknown[], series: number }[]>} */
+const historique = page => page.evaluate(() => JSON.parse(localStorage.getItem("c50_seances") || "[]"));
+/** @param {import("playwright").Page} page */
+async function enregistre(page) {
+  await page.evaluate(() => { const m = document.getElementById("saveMsg"); if (m) m.textContent = ""; });
+  await page.click("#bSave");
+  await page.waitForFunction(() => /enregistrée/.test(document.getElementById("saveMsg")?.textContent || ""));
+  await page.waitForTimeout(900);   // laisse passer l'écriture du brouillon (0,6 s)
+}
+/** @param {import("playwright").Page} page */
+async function recharge(page) { await page.reload(); await appliPrete(page); await page.waitForTimeout(600); }
+
+test("v45 : séance enregistrée puis série suivante, page fermée : la même séance est mise à jour, pas doublée", async () => {
+  const { contexte, page, erreurs } = await telephone();
+  await page.fill("#fShots", "5");
+  await page.setInputFiles("#fileCam", photo20(1)); await serieVue(page, 0);
+  await page.setInputFiles("#fileNextCam", photo20(2)); await serieVue(page, 1);
+  await enregistre(page);
+  const id = (await historique(page))[0]?.id;
+  await page.setInputFiles("#fileNextCam", photo20(3)); await serieVue(page, 2);
+  await page.waitForFunction(() => JSON.parse(localStorage.getItem("c50_brouillon") || "null")?.shots?.length === 15);
+  await recharge(page);
+  const h = await historique(page);
+  assert.equal(h.length, 1);
+  assert.equal(h[0]?.id, id);
+  assert.equal(h[0]?.shots.length, 15); assert.equal(h[0]?.series, 3);
+  assert.match(await page.textContent("#brouillonBox") || "", /mise à jour/);
+  assert.deepEqual(erreurs, []);
+  await contexte.close();
+});
+
+test("v45 : − / + règle la prochaine série (comme la maquette) ; « Ajout en » suit la nouvelle série", async () => {
+  const { contexte, page, erreurs } = await telephone();
+  const photo = (/** @type {number} */ i) => path.join(RACINE, "tests", "photos", `2026-12-11_photo${i}.jpg`);
+  /** @param {number} k */
+  const serie = async k => { await page.waitForFunction(n => /** @type {{ curSeries: number } | undefined} */ (window.__c50?.state)?.curSeries === n, k, { timeout: PRET_MS }); await page.waitForTimeout(800); };
+  await page.fill("#fShots", "5");
+  await page.setInputFiles("#fileCam", photo(1)); await serie(0);
+  // 11/12 : 5, 4 puis 11 coups. − avant la photo 2 : la photo 1 garde 5 coups, sans nouvelle détection
+  const avant = await page.evaluate(() => JSON.stringify(/** @type {{ holes: unknown[] }} */ (window.__c50?.state).holes));
+  await page.tap("#stMoins");
+  assert.equal(await page.textContent("#stNb"), "4");
+  await page.waitForTimeout(1000);
+  assert.equal(await page.inputValue("#fShots"), "5");
+  assert.equal(await page.evaluate(() => JSON.stringify(/** @type {{ holes: unknown[] }} */ (window.__c50?.state).holes)), avant);
+  await page.setInputFiles("#fileNext", photo(2)); await serie(1);   // « + Photo série suivante » (galerie) : même nombre
+  assert.equal(await page.inputValue("#fShots"), "4");
+  assert.equal(await page.inputValue("#fAddSer"), "1");
+  for (let i = 0; i < 7; i++) await page.tap("#stPlus");
+  await page.setInputFiles("#fileNextCam", photo(3)); await serie(2);
+  assert.equal(await page.inputValue("#fShots"), "11");
+  assert.equal(await page.inputValue("#fAddSer"), "2");
+  // même résultat que l'import par lot du 11/12 (contrôle v43), vrai score 187
+  const r = await page.evaluate(() => document.getElementById("sRange")?.textContent || "");
+  assert.match(r, /entre 176 et 187 · 1 coup à vérifier · 1 non localisé/);
+  assert.equal(await page.textContent("#stCorr"), "Photo affichée : 11 coups ✎");
+  await page.tap("#stCorr");
+  assert.equal(await page.evaluate(() => document.activeElement?.id), "fShots");
+  // enregistrée puis rechargée : une seule séance
+  await page.evaluate(() => /** @type {HTMLElement} */ (document.activeElement).blur());
+  await enregistre(page);
+  await recharge(page);
+  assert.equal((await historique(page)).length, 1);
+  assert.equal(await page.isHidden("#brouillonBox"), true);
+  assert.deepEqual(erreurs, []);
+  await contexte.close();
+});
+
+test("v45 : séance enregistrée puis changement de tireur : pas rangée une deuxième fois", async () => {
+  const { contexte, page, erreurs } = await telephone(() => {
+    if (!localStorage.getItem("c50_tireurs")) localStorage.setItem("c50_tireurs", JSON.stringify([
+      { nom: "Moi", armes: [{ arme: "P320", cal: "9.0", dist: 15 }] }, { nom: "Paul", armes: [{ arme: "Glock", cal: "9.0", dist: 25 }] }]));
+  });
+  await page.fill("#fShots", "5");
+  await page.setInputFiles("#fileCam", photo20(1)); await serieVue(page, 0);
+  await enregistre(page);
+  await page.selectOption("#fTireur", "1");
+  await page.waitForTimeout(1200);
+  assert.equal(await page.evaluate(() => localStorage.getItem("c50_brouillon")), null);
+  await recharge(page);
+  const h = await historique(page);
+  assert.equal(h.length, 1);
+  assert.equal(h[0]?.tireur, undefined);
+  assert.deepEqual(erreurs, []);
+  await contexte.close();
+});
+
+test("v45 : stockage plein à l'ouverture : le brouillon est gardé, puis rangé au premier enregistrement réussi", async () => {
+  const { contexte, page, erreurs } = await telephone(() => {
+    // c50_seances refusé tant que localStorage.plein vaut « 1 » (lu sans passer par setItem)
+    const ecrit = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (k, v) {
+      if (k === "c50_seances" && sessionStorage.getItem("plein") === "1") throw new DOMException("plein", "QuotaExceededError");
+      return ecrit.call(this, k, v);
+    };
+  });
+  await page.fill("#fShots", "5");
+  await page.setInputFiles("#fileCam", photo20(1)); await serieVue(page, 0);
+  await page.setInputFiles("#fileNextCam", photo20(2)); await serieVue(page, 1);
+  await page.waitForFunction(() => JSON.parse(localStorage.getItem("c50_brouillon") || "null")?.shots?.length === 10);
+  await page.evaluate(() => sessionStorage.setItem("plein", "1"));
+  await recharge(page);
+  assert.match(await page.textContent("#brouillonBox") || "", /refuse/);
+  assert.equal((await historique(page)).length, 0);
+  // nouvelle séance, enregistrement refusé puis accepté : le brouillon ne doit jamais être perdu
+  await page.fill("#fShots", "5");
+  await page.setInputFiles("#fileCam", photo20(1)); await serieVue(page, 0);
+  await page.click("#bSave");
+  await page.waitForFunction(() => /refuse/.test(document.getElementById("saveMsg")?.textContent || ""));
+  await page.waitForTimeout(900);
+  assert.equal(JSON.parse(await page.evaluate(() => localStorage.getItem("c50_brouillon") || "null"))?.shots?.length, 10);
+  await page.evaluate(() => sessionStorage.removeItem("plein"));
+  await enregistre(page);
+  const h = await historique(page);
+  assert.equal(h.length, 2);
+  assert.deepEqual(h.map(s => s.shots.length).sort(), [10, 5]);
+  assert.equal(await page.evaluate(() => localStorage.getItem("c50_brouillon")), null);
+  assert.match(await page.textContent("#brouillonBox") || "", /maintenant dans l'historique/);
+  assert.deepEqual(erreurs, []);
+  await contexte.close();
+});
+
+test("v45 : en revue d'une série ancienne d'un lot, la barre ne prend pas de photo suivante", async () => {
+  const { contexte, page, erreurs } = await telephone();
+  await page.fill("#fShots", "5");
+  await page.setInputFiles("#fileLot", [1, 2, 3].map(photo20));
+  await page.click("#lotGo");
+  await page.waitForFunction(() => document.getElementById("lotBox")?.hidden === true, null, { timeout: 120000 });
+  await page.click("#lotPrev"); await page.click("#lotPrev");
+  await page.waitForFunction(() => /Série 1/.test(document.getElementById("lotLbl")?.textContent || ""));
+  assert.equal(await page.textContent("#stGo"), "Reviens à la dernière série");
+  assert.equal(await page.getAttribute("#stGo", "aria-disabled"), "true");
+  const avant = await page.evaluate(() => /** @type {{ holes: unknown[] }} */ (window.__c50?.state).holes.length);
+  await page.setInputFiles("#fileNextCam", photo20(3));
+  await page.waitForTimeout(2500);
+  assert.equal(await page.evaluate(() => /** @type {{ holes: unknown[] }} */ (window.__c50?.state).holes.length), avant);
+  await page.click("#lotNext"); await page.click("#lotNext");
+  await page.waitForFunction(() => document.getElementById("stGo")?.textContent === "Photo série 4");
   assert.deepEqual(erreurs, []);
   await contexte.close();
 });

@@ -5,7 +5,7 @@ import { DOUTE_MM, analyzeFliers, computeStats, fourchette, scoreOf, scoreShot }
 import { calibrate, getCal, imgToMm, mmToImg, rgbHSV } from "./calage.js";
 import { detectAndMerge, detectHoles, prepareNextSeries, serColor } from "./detection.js";
 import { alignToPrev, diffRefine } from "./series.js";
-import { armeCourante, armeLabel, curTireur, markPreset, saveSettings, saveTireurs, tireurs } from "./historique.js";
+import { armeCourante, armeLabel, curTireur, markPreset, nouvelleSeance, saveSettings, saveTireurs, tireurs } from "./historique.js";
 import { esc } from "./donnees.js";
 import { lvCrop, lvFindOculaire } from "./longue-vue.js";
 
@@ -305,12 +305,16 @@ function decodeImage(file){
     im.src = url;
   });
 }
+/** @type {(() => void)[]} v45 : à faire quand une photo arrive, avant son analyse (barre Stand : coups de la prochaine série) */
+const avantPhoto = [];
+/** @param {() => void} f */
+const surAvantPhoto = f => { avantPhoto.push(f); };
 /** @param {File | undefined} file @param {boolean} [next] photo de la série suivante */
 function loadFile(file, next){
   if (!file || occupe()) return;
   lastFileSig = fileSig(file);
   if (!next) lotEnd();
-  decodeFile(file).then(c => setImage(c, false, next), e => { $("hint").innerHTML = `<b>Photo non chargée.</b> ${esc(msgErreur(e))}`; });
+  decodeFile(file).then(c => { for (const f of avantPhoto) f(); setImage(c, false, next); }, e => { $("hint").innerHTML = `<b>Photo non chargée.</b> ${esc(msgErreur(e))}`; });
 }
 
 // ---------- import d'une séance par lot (v29) ----------
@@ -483,7 +487,8 @@ $("fileCam").onchange = () => { const inp = $("fileCam"); loadFile(inp.files?.[0
 $("fileGal").onchange = () => { const inp = $("fileGal"); loadFile(inp.files?.[0]); inp.value=""; };
 // v44 : « Photo série suivante » de la barre Stand (appareil photo direct) suit le même chemin que le bouton de la barre d'outils
 /** @param {HTMLInputElement} inp */
-const photoSuivante = inp => { const f = inp.files?.[0]; inp.value=""; if (!f || occupe()) return;
+// v45 : rien en revue d'une série ancienne d'un lot (bouton caché) : la photo serait comparée à la série affichée
+const photoSuivante = inp => { const f = inp.files?.[0]; inp.value=""; if (!f || occupe() || $("bNext").hidden) return;
   if (lot){ lotStash(); lotEnd(); }    // après la dernière série d'un lot : on reprend le fonctionnement photo par photo
   const snap = snapPhoto(), meme = !!lastFileSig && fileSig(f) === lastFileSig;
   if (!prepareNextSeries()){ loadFile(f); return; }
@@ -499,6 +504,7 @@ stage.addEventListener("drop", e => { e.preventDefault(); loadFile(e.dataTransfe
  */
 function setImage(canvas, isSample, next){
   state.img = canvas; state.sample = isSample; state.undo = []; $("bUndo").disabled = true;
+  if (!next && !isSample) nouvelleSeance();   // v45 : le brouillon ne prolonge plus la séance enregistrée avant
   if (!next){ state.inkGrid = null; state.curSeries = 0; state.prevGrid = null; state.prevHoleGrid = null; state.prevDigits = null; state.prevRings = null; state.prevRingTh = 0; state.ringRef = null; state.prevPts = null; state.prevTex = null; state.prevLum = null; state.prevCol = null; state.carry = null; state.a1mm = null; state.holeHue = null; state.lastAlign = null; }
   $("badge").hidden = !isSample && !next;
   $("badge").textContent = isSample ? "Exemple · importe ta photo" : `Série ${state.curSeries+1}`;
@@ -639,7 +645,9 @@ function refresh(){
   // choix de la série pour un impact ajouté à la main
   const ns = state.curSeries + 1, sel = $("fAddSer"), cur = sel.value;
   $("addSerWrap").hidden = ns < 2;
-  if (sel.options.length !== ns){ sel.innerHTML = Array.from({length:ns}, (_,k) => `<option value="${k}">série ${k+1}</option>`).join(""); sel.value = cur !== "" && +cur < ns ? cur : String(state.curSeries); }
+  // v45 : une série de plus (photo suivante) : l'ajout à la main passe sur elle (restait sur la série 1 depuis la v28).
+  // Une série de moins (photo annulée) : garde le choix s'il existe encore. La revue d'un lot choisit sa série après refresh.
+  if (sel.options.length !== ns){ const plus = ns > sel.options.length; sel.innerHTML = Array.from({length:ns}, (_,k) => `<option value="${k}">série ${k+1}</option>`).join(""); sel.value = !plus && cur !== "" && +cur < ns ? cur : String(state.curSeries); }
   $("bSave").disabled = st.n === 0;
   renderSeries(shots, state.holes.map(h=>h.s||0), cal_mm, dist, $("serCard"), $("serBody"), $("serMsg"), state.sample ? 0 : (state.curSeries||0) + 1);
   for (const f of apresRefresh) f();
@@ -684,4 +692,4 @@ $("fArme").addEventListener("input", () => { saveSettings(); markPreset(); });
 $("fCal").addEventListener("change", markPreset);
 /** @type {const} */ (["fMun","fPos"]).forEach(id => $(id).addEventListener("change", saveSettings));
 
-export { currentShots, surRefresh, fit, lot, lotEnd, lotShow, makeSample, occupe, refresh, renderSeries, resize, setImage, stage, toScreen };
+export { currentShots, surAvantPhoto, surRefresh, fit, lot, lotEnd, lotShow, makeSample, occupe, refresh, renderSeries, resize, setImage, stage, toScreen };

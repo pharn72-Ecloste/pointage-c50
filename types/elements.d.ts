@@ -121,10 +121,12 @@ interface ElementsC50 {
   "sRange": HTMLElementTagNameMap["div"];
   "stage": HTMLElementTagNameMap["div"];
   "standBar": HTMLElementTagNameMap["div"];
+  "stCorr": HTMLElementTagNameMap["button"];
   "stDoute": HTMLElementTagNameMap["button"];
   "stGo": HTMLElementTagNameMap["label"];
   "stMoins": HTMLElementTagNameMap["button"];
   "stNb": HTMLElementTagNameMap["b"];
+  "stNbLab": HTMLElementTagNameMap["span"];
   "sTot": HTMLElementTagNameMap["div"];
   "stPlus": HTMLElementTagNameMap["button"];
   "stSave": HTMLElementTagNameMap["button"];
