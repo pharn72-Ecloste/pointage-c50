@@ -47,7 +47,6 @@ function otsu(g){
     const mB = sB/wB, mF = (sum-sB)/wF, v = wB*wF*(mB-mF)**2; if (v>best){best=v;t=i;} }
   return t;
 }
-/** @typedef {{id: number, area: number, minx: number, maxx: number, miny: number, maxy: number, touch: boolean, px: number[]}} Composante */
 /**
  * Composantes connexes (4-voisinage) d'un masque.
  * @param {ArrayLike<number>} mask @param {number} W @param {number} H

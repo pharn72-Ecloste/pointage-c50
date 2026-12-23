@@ -1,5 +1,6 @@
+// @ts-check
 // Pointage C50 : module « series ». Code sorti tel quel de index.html en v38 (modules natifs, sans compilation).
-import { $, state } from "./commun.js";
+import { $, ctx2d, state } from "./commun.js";
 import { getCal, handlesFrom, imgToMm, mmToImg } from "./calage.js";
 import { GRID_C, GRID_N, detectHoles } from "./detection.js";
 
@@ -8,15 +9,17 @@ import { GRID_C, GRID_N, detectHoles } from "./detection.js";
 // blancs imprimés sur les axes, entre 30 et 45 mm du centre. Entre deux photos de la même cible, la différence de ces
 // angles donne la rotation, même quand tous les trous sont groupés au centre (une rotation les déplace alors trop peu
 // pour être mesurée sur eux : 4 à 5° d'erreur sur la séance DDM4).
+/** @param {Calage | null} cal @returns {(number | null)[] | null} écart angulaire (°) de chaque « 9 » à son axe, null si illisible */
 function digitAngles(cal){
   const img = state.img; if (!cal || !img) return null;
   const corners = [[-46,-46],[46,-46],[-46,46],[46,46]].map(([x,y]) => mmToImg(cal, x, y));
   const bx0 = Math.max(0, Math.floor(Math.min(...corners.map(p=>p.x)))), by0 = Math.max(0, Math.floor(Math.min(...corners.map(p=>p.y))));
   const bx1 = Math.min(img.width-1, Math.ceil(Math.max(...corners.map(p=>p.x)))), by1 = Math.min(img.height-1, Math.ceil(Math.max(...corners.map(p=>p.y))));
   if (bx1-bx0 < 10 || by1-by0 < 10) return null;
-  const bw = bx1-bx0+1, d = img.getContext("2d", {willReadFrequently:true}).getImageData(bx0, by0, bw, by1-by0+1).data;
+  const bw = bx1-bx0+1, d = ctx2d(img).getImageData(bx0, by0, bw, by1-by0+1).data;
+  /** @param {number} x @param {number} y @returns {number} */
   const L = (x,y) => { const xi = Math.round(x)-bx0, yi = Math.round(y)-by0; if (xi<0||yi<0||xi>=bw||yi>by1-by0) return -1; const j = (yi*bw+xi)*4; return (d[j]*77+d[j+1]*150+d[j+2]*29)>>8; };
-  const samp = [];
+  /** @type {number[][]} */ const samp = [];
   for (const a0 of [0,90,180,270]) for (let a=a0-12; a<=a0+12; a+=0.1) for (let r=30; r<=45; r+=0.25){
     const t = a*Math.PI/180, p = mmToImg(cal, r*Math.cos(t), r*Math.sin(t)), v = L(p.x, p.y); if (v >= 0) samp.push([a0, a, v]); }
   if (samp.length < 1000) return null;
@@ -31,6 +34,7 @@ function digitAngles(cal){
 // ou par le bord de sa fenêtre : sur la séance du 23/10, il manquait 0,3 à 0,5° à chaque photo, et l'erreur s'accumulait
 // jusqu'à 2,2° sur la photo 6. Les trois anneaux, corrélés séparément, donnent le même angle à 0,05° près sur les 5 séances.
 const RING_BANDS = [[29, 46], [54, 71], [79, 96]], RING_NA = 1800;     // pas angulaire 0,2°, pas radial 1 mm
+/** @param {Calage | null} cal @returns {Float32Array | null} luminance des trois anneaux, RING_NA valeurs par mm de rayon */
 function ringPolar(cal){
   const img = state.img; if (!cal || !img) return null;
   const pts = []; let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
@@ -40,7 +44,7 @@ function ringPolar(cal){
   const bx0 = Math.max(0, Math.floor(x0)), by0 = Math.max(0, Math.floor(y0));
   const bx1 = Math.min(img.width-1, Math.ceil(x1)), by1 = Math.min(img.height-1, Math.ceil(y1));
   if (bx1-bx0 < 10 || by1-by0 < 10) return null;
-  const bw = bx1-bx0+1, d = img.getContext("2d", {willReadFrequently:true}).getImageData(bx0, by0, bw, by1-by0+1).data;
+  const bw = bx1-bx0+1, d = ctx2d(img).getImageData(bx0, by0, bw, by1-by0+1).data;
   const v = new Float32Array(pts.length);
   pts.forEach((p, i) => { const xi = Math.round(p.x)-bx0, yi = Math.round(p.y)-by0;
     if (xi<0||yi<0||xi>=bw||yi>by1-by0){ v[i] = NaN; return; } const j = (yi*bw+xi)*4; v[i] = d[j]*0.3 + d[j+1]*0.59 + d[j+2]*0.11; });
@@ -48,9 +52,11 @@ function ringPolar(cal){
 }
 // Rotation (°, sens trigonométrique) qui amène les anneaux de la photo précédente sur ceux de cette photo, avec la
 // corrélation obtenue ; null si les anneaux ne se ressemblent pas assez (photo floue, autre modèle de cible).
+/** @param {Float32Array | null | undefined} A @param {Float32Array | null | undefined} B @returns {{deg: number, corr: number} | null} */
 function ringRotation(A, B){
   if (!A || !B || A.length !== B.length) return null;
   const rows = A.length/RING_NA;
+  /** @param {number} s décalage, pas de 0,2° @returns {number} corrélation */
   const ncc = s => { let sa=0, sb=0, saa=0, sbb=0, sab=0, n=0;
     for (let r = 0; r < rows; r++){ const o = r*RING_NA;
       for (let k = 0; k < RING_NA; k++){ const a = A[o+k], b = B[o + (k + s + RING_NA) % RING_NA]; if (a !== a || b !== b) continue;
@@ -69,6 +75,7 @@ function ringRotation(A, B){
 // que donnaient les trous seuls : sur le 06/11 (zoom changé, photos floues), ces derniers s'égaraient de 2 à 4 mm et
 // tous les chiffres imprimés devenaient de « nouveaux trous ».
 const TEX_STEP = 0.5; let TEX_ALIGN = !window.__noTex;
+/** @param {Calage | null} cal @param {number} half mm @returns {ReleveLum | null} */
 function lumRaster(cal, half){
   const img = state.img; if (!cal || !img) return null;
   const n = Math.round(2*half/TEX_STEP) + 1, v = new Float32Array(n*n).fill(NaN);
@@ -76,8 +83,8 @@ function lumRaster(cal, half){
   const bx0 = Math.max(0, Math.floor(Math.min(...cs.map(p=>p.x)))), by0 = Math.max(0, Math.floor(Math.min(...cs.map(p=>p.y))));
   const bx1 = Math.min(img.width-1, Math.ceil(Math.max(...cs.map(p=>p.x)))), by1 = Math.min(img.height-1, Math.ceil(Math.max(...cs.map(p=>p.y))));
   if (bx1-bx0 < 10 || by1-by0 < 10) return null;
-  const bw = bx1-bx0+1, bh = by1-by0+1, d = img.getContext("2d", {willReadFrequently:true}).getImageData(bx0, by0, bw, bh).data;
-  const fld = state.img.field;          // champ de l'oculaire : hors du cercle, rien n'est relevé
+  const bw = bx1-bx0+1, bh = by1-by0+1, d = ctx2d(img).getImageData(bx0, by0, bw, bh).data;
+  const fld = img.field;          // champ de l'oculaire : hors du cercle, rien n'est relevé
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++){
     const p = mmToImg(cal, -half + i*TEX_STEP, half - j*TEX_STEP), xi = Math.round(p.x) - bx0, yi = Math.round(p.y) - by0;
     if (xi < 0 || yi < 0 || xi >= bw || yi >= bh) continue;
@@ -85,6 +92,7 @@ function lumRaster(cal, half){
     const k = (yi*bw + xi)*4; v[j*n + i] = d[k]*0.3 + d[k+1]*0.59 + d[k+2]*0.11; }
   return {n, half, v};
 }
+/** @param {Calage | null} cal @param {number} half mm @returns {ReleveGrad | null} */
 function texGrad(cal, half){
   const L = lumRaster(cal, half); if (!L) return null; const {n, v} = L;
   const g = new Float32Array(n*n).fill(NaN);
@@ -93,8 +101,9 @@ function texGrad(cal, half){
   return {n, half, g};
 }
 // points du relief de la photo précédente : [x, y, poids centré], dans l'anneau 15–105 mm
+/** @param {ReleveGrad | null} T @returns {Float32Array | null} */
 function texPoints(T){
-  if (!T) return null; const pts = [];
+  if (!T) return null; /** @type {number[]} */ const pts = [];
   for (let j = 0; j < T.n; j++) for (let i = 0; i < T.n; i++){ const v = T.g[j*T.n + i]; if (v !== v) continue;
     const x = -T.half + i*TEX_STEP, y = -T.half + j*TEX_STEP, r = Math.hypot(x, y); if (r < 15 || r > 105) continue; pts.push(x, y, v); }
   if (pts.length < 3*20000) return null;
@@ -103,47 +112,57 @@ function texPoints(T){
   return new Float32Array(pts);
 }
 // meilleur décalage (mm, repère des trous) pour une rotation th donnée ; null si le pic n'est pas net
+/** @param {Float32Array | null | undefined} P points de texPoints @param {ReleveGrad | null} C @param {number} th rotation, rad @returns {{tx: number, ty: number, pic: number} | null} */
 function texShift(P, C, th){
   if (!P || !C) return null;
   const co = Math.cos(th), sn = Math.sin(th), n = C.n, h = C.half, inv = 1/TEX_STEP;
+  /** @param {number} tx @param {number} ty @param {number} [pas] */
   const score = (tx, ty, pas = 3) => { let s = 0;
     for (let k = 0; k < P.length; k += pas){ const x = P[k], y = P[k+1];
       const i = Math.round((co*x - sn*y + tx + h)*inv), j = Math.round((sn*x + co*y + ty + h)*inv);
       if (i < 0 || j < 0 || i >= n || j >= n) continue; const g = C.g[j*n + i]; if (g === g) s += P[k+2]*g; }
     return s; };
-  const R = 4, S = [], m = Math.round(2*R*inv) + 1; let best = [-Infinity, 0, 0];
+  /** @type {number[]} */ const S = [];
+  const R = 4, m = Math.round(2*R*inv) + 1; let best = [-Infinity, 0, 0];
   // recherche grossière sur un point sur cinq (temps divisé par cinq sur téléphone), puis tous les points autour du pic
   for (let b = 0; b < m; b++) for (let a = 0; a < m; a++){ const v = score(-R + a*TEX_STEP, -R + b*TEX_STEP, 15); S.push(v); if (v > best[0]) best = [v, a, b]; }
   const [, a0, b0] = best; if (!(best[0] > 0) || a0 === 0 || b0 === 0 || a0 === m-1 || b0 === m-1) return null;
   // netteté : le pic doit dominer nettement la valeur moyenne de la zone de recherche
   const mean = S.reduce((s, v) => s + v, 0)/S.length; if (best[0] < mean*1.25) return null;
-  const F = {}, at = (a, b) => F[a + "," + b] ?? (F[a + "," + b] = score(-R + a*TEX_STEP, -R + b*TEX_STEP)), v0 = at(a0, b0);
+  /** @type {Record<string, number>} */ const F = {};
+  /** @param {number} a @param {number} b */
+  const at = (a, b) => F[a + "," + b] ?? (F[a + "," + b] = score(-R + a*TEX_STEP, -R + b*TEX_STEP)), v0 = at(a0, b0);
+  /** @param {number} l @param {number} c @param {number} r */
   const sub = (l, c, r) => { const den = l - 2*c + r; return den < 0 ? Math.max(-0.5, Math.min(0.5, (l - r)/(2*den))) : 0; };
   const dx = sub(at(a0-1, b0), v0, at(a0+1, b0)), dy = sub(at(a0, b0-1), v0, at(a0, b0+1));
   return {tx: -R + (a0 + dx)*TEX_STEP, ty: -R + (b0 + dy)*TEX_STEP, pic: +(best[0]/mean).toFixed(2)};
 }
 // Ce qui a changé depuis la photo précédente (v30) : luminance des deux photos, recalées, relevée tous les 0,5 mm,
 // lissée sur 1,5 mm ; assombrissement corrigé de l'écart local de lumière (médiane par carrés de 10 mm).
+/** @param {Float32Array} v @param {number} n */
 function boxBlur(v, n){ const o = new Float32Array(n*n).fill(NaN);
   for (let j = 1; j < n-1; j++) for (let i = 1; i < n-1; i++){ let s = 0, c = 0;
     for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++){ const x = v[(j+b)*n + i + a]; if (x === x){ s += x; c++; } }
     if (c >= 6) o[j*n + i] = s/c; }
   return o; }
+/** @returns {CarteDiff | null} */
 function diffMap(){
   const P = state.prevLum, C = lumRaster(getCal(), 110); if (!P || !C || P.n !== C.n) return null;
   const n = C.n, a = boxBlur(P.v, n), b = boxBlur(C.v, n), D = new Float32Array(n*n).fill(NaN), B = 20;
   for (let k = 0; k < n*n; k++) if (a[k] === a[k] && b[k] === b[k]) D[k] = a[k] - b[k];
+  /** @param {number[]} arr */
   const med = arr => { arr.sort((x, y) => x - y); return arr[arr.length >> 1]; };
-  for (let J = 0; J < n; J += B) for (let I = 0; I < n; I += B){ const q = [];
+  for (let J = 0; J < n; J += B) for (let I = 0; I < n; I += B){ /** @type {number[]} */ const q = [];
     for (let j = J; j < Math.min(n, J+B); j++) for (let i = I; i < Math.min(n, I+B); i++){ const x = D[j*n + i]; if (x === x) q.push(x); }
     if (q.length < 40) continue; const m = med(q);
     for (let j = J; j < Math.min(n, J+B); j++) for (let i = I; i < Math.min(n, I+B); i++) D[j*n + i] -= m; }
-  const all = []; for (let k = 0; k < n*n; k += 3) if (D[k] === D[k]) all.push(Math.abs(D[k]));
+  /** @type {number[]} */ const all = []; for (let k = 0; k < n*n; k += 3) if (D[k] === D[k]) all.push(Math.abs(D[k]));
   if (all.length < 1000) return null;
   const thr = Math.max(15, 5*1.4826*med(all));
   return {n, half: C.half, D, thr, cur: b};
 }
 // surface (mm²) assombrie depuis la photo précédente dans un disque (repère mm de la cible, y vers le haut)
+/** @param {CarteDiff | null} M @param {number} x @param {number} y @param {number} rad mm @param {boolean} [clair] éclairci au lieu d'assombri @returns {number | null} */
 function changeArea(M, x, y, rad, clair){
   if (!M) return null; const {n, half, D, thr} = M; let c = 0;
   const i0 = Math.round((x - rad + half)/TEX_STEP), i1 = Math.round((x + rad + half)/TEX_STEP);
@@ -160,23 +179,28 @@ function changeArea(M, x, y, rad, clair){
 // luminosité de l'endroit où il tombe ; les chiffres et les cordons, eux, ne changent pas, à condition d'égaliser le flou
 // des deux images. Mesuré hors appli : le plus fort changement est le vrai coup 25 fois sur 28 paires (06/11) et 5 sur 6
 // (15/11). On relève Lab tous les 0,5 mm dans le repère de la cible (même grille que lumRaster).
-const COL_HALF = 125, COL_KL = 0.3; let COL_RATIO = +window.__colRatio || 1.2;
-let COL_FLOOR = 10, COL_KEEP = 9, COL_DIGIT = 0.5, COL_OLD = +window.__colOld || 0.8;
+const COL_HALF = 125, COL_KL = 0.3; let COL_RATIO = Number(window.__colRatio) || 1.2;
+let COL_FLOOR = 10, COL_KEEP = 9, COL_DIGIT = 0.5, COL_OLD = Number(window.__colOld) || 0.8;
+/** @param {number} c 0–255 */
 function srgbLin(c){ c /= 255; return c <= 0.04045 ? c/12.92 : Math.pow((c + 0.055)/1.055, 2.4); }
 const SRGB_LUT = (() => { const t = new Float32Array(256); for (let i = 0; i < 256; i++) t[i] = srgbLin(i); return t; })();
+/** @param {number} r @param {number} g @param {number} b @returns {number[]} L, a, b */
 function labOf(r, g, b){
   const R = SRGB_LUT[r], G = SRGB_LUT[g], B = SRGB_LUT[b];
   const x = (0.4124*R + 0.3576*G + 0.1805*B)/0.95047, y = 0.2126*R + 0.7152*G + 0.0722*B, z = (0.0193*R + 0.1192*G + 0.9505*B)/1.08883;
+  /** @param {number} t */
   const f = t => t > 0.008856 ? Math.cbrt(t) : 7.787*t + 16/116, fx = f(x), fy = f(y), fz = f(z);
   return [116*fy - 16, 500*(fx - fy), 200*(fy - fz)];
 }
+/** @param {Calage | null} cal @param {number} [half] mm @param {HTMLCanvasElement | null} [img] @returns {ReleveCouleur | null} */
 function colorRaster(cal, half = COL_HALF, img = state.img){
   if (!cal || !img) return null;
   const n = Math.round(2*half/TEX_STEP) + 1, N = n*n, L = new Float32Array(N).fill(NaN), A = new Float32Array(N).fill(NaN), B = new Float32Array(N).fill(NaN);
-  const W = img.width, H = img.height, d = img.getContext("2d", {willReadFrequently:true}).getImageData(0, 0, W, H).data;
-  const F = img.field, NA = F && F.r ? F.r.length : 0;
+  const W = img.width, H = img.height, d = ctx2d(img).getImageData(0, 0, W, H).data;
+  const F = img.field, Fr = F ? F.r : null, NA = Fr ? Fr.length : 0;
+  /** @param {number} x @param {number} y */
   const inField = (x, y) => { if (!F) return true; const X = x - F.cx, Y = y - F.cy;
-    const rl = NA ? F.r[Math.round(((Math.atan2(Y, X) + 2*Math.PI) % (2*Math.PI)) / (2*Math.PI) * NA) % NA] : F.R;
+    const rl = Fr && NA ? Fr[Math.round(((Math.atan2(Y, X) + 2*Math.PI) % (2*Math.PI)) / (2*Math.PI) * NA) % NA] : F.R;
     return Math.hypot(X, Y) < rl - 2*cal.pxmm; };
   const o = 0.125;    // quatre points par case de 0,5 mm : moyenne, pas un pixel isolé
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++){
@@ -190,8 +214,13 @@ function colorRaster(cal, half = COL_HALF, img = state.img){
   return {n, half, L, A, B};
 }
 // flou gaussien séparable d'un canal (NaN ignorés)
+/** @param {Float32Array} v @param {number} n @param {number} sg écart-type, cases @returns {Float32Array} */
 function gaussNaN(v, n, sg){
-  if (!(sg > 0)) return v; const R = Math.ceil(2.5*sg), w = []; for (let k = -R; k <= R; k++) w.push(Math.exp(-k*k/(2*sg*sg)));
+  if (!(sg > 0)) return v;
+  const R = Math.ceil(2.5*sg);
+  /** @type {number[]} */
+  const w = []; for (let k = -R; k <= R; k++) w.push(Math.exp(-k*k/(2*sg*sg)));
+  /** @param {Float32Array} src @param {boolean} horiz */
   const pass = (src, horiz) => { const out = new Float32Array(n*n).fill(NaN);
     for (let j = 0; j < n; j++) for (let i = 0; i < n; i++){ const q = j*n + i; if (src[q] !== src[q]) continue; let s = 0, sw = 0;
       for (let k = -R; k <= R; k++){ const ii = horiz ? i+k : i, jj = horiz ? j : j+k; if (ii < 0 || jj < 0 || ii >= n || jj >= n) continue;
@@ -203,12 +232,15 @@ function gaussNaN(v, n, sg){
 // Recalage fin entre deux relevés (affine, Lucas-Kanade sur la luminosité floutée de 1 mm) : le recalage par l'image
 // (texShift) ne corrige que rotation et décalage ; il reste jusqu'à 1 mm au bord du visuel (zoom, perspective), assez pour
 // que le bord du noir passe pour un changement. Retourne C rééchantillonné sur P.
+/** @param {Float32Array} v @param {number} n @param {number} x @param {number} y */
 function sampleBil(v, n, x, y){ const i = Math.floor(x), j = Math.floor(y); if (i < 0 || j < 0 || i >= n-1 || j >= n-1) return NaN;
   const fx = x - i, fy = y - j, q = j*n + i, a = v[q], b = v[q+1], c = v[q+n], d = v[q+n+1];
   return a*(1-fx)*(1-fy) + b*fx*(1-fy) + c*(1-fx)*fy + d*fx*fy; }
+/** @param {ReleveCouleur} P @param {ReleveCouleur} C @returns {ReleveCouleur} C recalé sur P, ou C tel quel */
 function lkAlign(P, C){
   const n = C.n, N = n*n, c0 = (n-1)/2, pL = gaussNaN(P.L, n, 2), cL = gaussNaN(C.L, n, 2);
   let a = [0, 0, 0, 0, 0, 0];          // x' = x + a0 + a2·u + a3·v ; y' = y + a1 + a4·u + a5·v  (u, v centrés, en cases)
+  /** @param {Float32Array} v @param {number[]} A */
   const warp = (v, A) => { const o = new Float32Array(N).fill(NaN);
     for (let j = 0; j < n; j++) for (let i = 0; i < n; i++){ const u = i - c0, w = j - c0; o[j*n + i] = sampleBil(v, n, i + A[0] + A[2]*u + A[3]*w, j + A[1] + A[4]*u + A[5]*w); }
     return o; };
@@ -233,7 +265,9 @@ function lkAlign(P, C){
   return {n, half: C.half, L: warp(C.L, a), A: warp(C.A, a), B: warp(C.B, a), lk: a};
 }
 // max / min glissants (carré de côté 2r+1), NaN ignorés
+/** @param {Float32Array} v @param {number} n @param {number} r @param {boolean} isMax */
 function slideExt(v, n, r, isMax){
+  /** @param {Float32Array} src @param {boolean} horiz */
   const pass = (src, horiz) => { const out = new Float32Array(n*n).fill(NaN);
     for (let j = 0; j < n; j++) for (let i = 0; i < n; i++){ let m = NaN;
       for (let k = -r; k <= r; k++){ const ii = horiz ? i+k : i, jj = horiz ? j : j+k; if (ii < 0 || jj < 0 || ii >= n || jj >= n) continue;
@@ -245,28 +279,35 @@ function slideExt(v, n, r, isMax){
 // Carte du changement : flou égalisé (on floute la plus nette des deux), lumière égalisée (médianes), écart de chaque case
 // à la plage de valeurs de l'image précédente dans un voisinage de 0,5 mm (tolère un léger décalage), luminosité comptée à
 // 30 %, puis moyenne sur un disque de 2,5 mm. Retourne aussi les maxima locaux (un tous les 5 mm), du plus fort au plus faible.
+/** @param {ReleveCouleur | null | undefined} P @param {ReleveCouleur | null} C @returns {CarteCouleur | null} */
 function colorDiff(P, C){
   if (!P || !C || P.n !== C.n) return null;
   const tA = performance.now(); C = lkAlign(P, C); const tB = performance.now();
   const n = C.n, half = C.half, N = n*n, ok = new Uint8Array(N);
   let cnt = 0; for (let q = 0; q < N; q++) if (P.L[q] === P.L[q] && C.L[q] === C.L[q]){ ok[q] = 1; cnt++; }
   if (cnt < 20000) return null;
-  const sample = []; for (let q = 0; q < N; q += 7) if (ok[q]) sample.push(q);
+  /** @type {number[]} */ const sample = []; for (let q = 0; q < N; q += 7) if (ok[q]) sample.push(q);
+  /** @param {number[]} a */
   const med = a => { const s = Float32Array.from(a).sort(); return s[s.length >> 1]; };
   let pa = [P.L, P.A, P.B], ca = [C.L, C.A, C.B];
   // flou, par carrés de 20 mm (le flou d'une longue-vue varie dans le champ : le bas des photos du 15/11 est plus flou) :
   // on cherche qui flouter et de combien (0 à 1,5 mm) pour que les deux images s'y ressemblent le plus
-  const SG = [0, 1, 2, 3], cacheP = {}, cacheC = {};
+  /** @type {Record<string, Float32Array>} */ const cacheP = {}, cacheC = {};
+  const SG = [0, 1, 2, 3];
+  /** @param {Float32Array[]} src @param {Record<string, Float32Array>} cache @param {number} k @param {number} c */
   const bl = (src, cache, k, c) => cache[k + "," + c] || (cache[k + "," + c] = SG[k] ? gaussNaN(src[c], n, SG[k]) : src[c]);
   const blurP = SG.map((_, k) => [0, 1, 2].map(c => ({get v(){ return bl(pa, cacheP, k, c); }})));
   const blurC = SG.map((_, k) => [0, 1, 2].map(c => ({get v(){ return bl(ca, cacheC, k, c); }})));
   const opts = [[0, 0]]; for (let k = 1; k < SG.length; k++) opts.push([k, 0], [0, k]);
   const T = 40, nt = Math.ceil(n/T), choice = new Uint8Array(nt*nt), stats = new Array(opts.length).fill(0);
-  for (let tj = 0; tj < nt; tj++) for (let ti = 0; ti < nt; ti++){ const qs = [];
+  for (let tj = 0; tj < nt; tj++) for (let ti = 0; ti < nt; ti++){
+    /** @type {number[]} */
+    const qs = [];
     for (let j = tj*T; j < Math.min(n, (tj+1)*T); j += 2) for (let i = ti*T; i < Math.min(n, (ti+1)*T); i += 2) if (ok[j*n + i]) qs.push(j*n + i);
     if (qs.length < 50) continue; let bo = 0, be = Infinity;
     opts.forEach(([kp, kc], o) => { const P0 = blurP[kp][0].v, C0 = blurC[kc][0].v, e = med(qs.map(q => Math.abs(P0[q] - C0[q]))); if (e < be - 1e-6){ be = e; bo = o; } });
     choice[tj*nt + ti] = bo; stats[bo]++; }
+  /** @param {number} q */
   const tileOf = q => { const i = q % n, j = (q/n)|0; return choice[Math.floor(j/T)*nt + Math.floor(i/T)]; };
   pa = [0, 1, 2].map(c => { const o = new Float32Array(N); for (let q = 0; q < N; q++) o[q] = blurP[opts[tileOf(q)][0]][c].v[q]; return o; });
   ca = [0, 1, 2].map(c => { const o = new Float32Array(N); for (let q = 0; q < N; q++) o[q] = blurC[opts[tileOf(q)][1]][c].v[q]; return o; });
@@ -283,18 +324,20 @@ function colorDiff(P, C){
   const rD = 5, n1 = n+1, I = new Int32Array(n1*n1), Z = new Float64Array(n1*n1), S = new Float32Array(N).fill(NaN);
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++){ const o = (j+1)*n1 + i+1, q = j*n + i;
     I[o] = (ok[q] ? 0 : 1) + I[o-n1] + I[o-1] - I[o-n1-1]; Z[o] = E[q] + Z[o-n1] + Z[o-1] - Z[o-n1-1]; }
+  /** @param {Int32Array | Float64Array} A @param {number} i @param {number} j @param {number} r */
   const box = (A, i, j, r) => { const a = i-r, b = j-r, c = i+r+1, d = j+r+1; return A[d*n1 + c] - A[b*n1 + c] - A[d*n1 + a] + A[b*n1 + a]; };
   for (let j = 10; j < n-10; j++) for (let i = 10; i < n-10; i++){ if (box(I, i, j, 10) > 0) continue; S[j*n + i] = box(Z, i, j, rD)/((2*rD+1)**2); }
   // maxima locaux (un tous les 5 mm), seulement parmi les cases qui ont nettement changé
-  const peaks = [];
+  /** @type {PicCouleur[]} */ const peaks = [];
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++){ const v = S[j*n + i]; if (!(v >= 5)) continue; let top = true;
     for (let b = -10; b <= 10 && top; b++) for (let a = -10; a <= 10; a++){ const ii = i+a, jj = j+b; if (ii < 0 || jj < 0 || ii >= n || jj >= n) continue;
       const w = S[jj*n + ii]; if (w > v || (w === v && (b < 0 || (b === 0 && a < 0)))){ top = false; break; } }
-    if (top) peaks.push({x: -half + i*TEX_STEP, y: half - j*TEX_STEP, v}); }
+    if (top) peaks.push({x: -half + i*TEX_STEP, y: half - j*TEX_STEP, v, w: v}); }
   peaks.sort((a, b) => b.v - a.v);
   return {n, half, S, peaks, Ca: C, tm: [Math.round(tB-tA), Math.round(tC-tB), Math.round(performance.now()-tC)], lk: C.lk ? C.lk.map(v => +v.toFixed(3)) : null, flou: best[2] ? (best[1] ? "actuelle" : "précédente") + " floutée " + best[2]*TEX_STEP + " mm" : "aucun"};
 }
 // valeur du changement au point (mm) : maximum dans un disque de 3 mm
+/** @param {CarteCouleur} M @param {number} x @param {number} y @param {number} [rad] mm */
 function colAt(M, x, y, rad = 3){
   const {n, half, S} = M; let m = 0;
   const i0 = Math.round((x + half)/TEX_STEP), j0 = Math.round((half - y)/TEX_STEP), r = Math.round(rad/TEX_STEP);
@@ -311,14 +354,16 @@ function colAt(M, x, y, rad = 3){
 // assombries (au moins DIFF_ADD mm²) hors des impacts déjà placés deviennent des impacts, à la place des positions
 // estimées dans les déchirures. Le nombre vient toujours de l'utilisateur.
 let DIFF_ON = !window.__noDiff; const DIFF_VETO = 18, DIFF_ADD = 18, DIFF_R = 5.5;
+/** @param {Trou[]} holes @returns {Trou[]} */
 function diffRefine(holes){
-  if (!DIFF_ON || !state.curSeries || !(state.img.field || state.lvStrict) || !state.prevLum || !state.lastAlign || state.lastAlign.source !== "anneaux+image" || state.holeHue != null) return holes;
+  if (!DIFF_ON || !state.curSeries || !(state.img?.field || state.lvStrict) || !state.prevLum || !state.lastAlign || state.lastAlign.source !== "anneaux+image" || state.holeHue != null) return holes;
   const cal = getCal(); if (!cal) return holes;
   if (DIFF_COL && state.prevCol){ const r = colRefine(holes, cal); if (r) return r; }
   const M = diffMap(); if (!M) return holes;
   const nShots = Math.round(+$("fShots").value) || 0, info = {veto: 0, ajout: 0};
   // un trou ne fait que s'assombrir ; un chiffre ou un cordon flou s'assombrit d'un côté et s'éclaircit de l'autre
-  const nouveau = (x, y) => { const d = changeArea(M, x, y, DIFF_R); return d >= DIFF_VETO && changeArea(M, x, y, DIFF_R, true) < 0.9*d; };
+  /** @param {number} x @param {number} y */
+  const nouveau = (x, y) => { const d = changeArea(M, x, y, DIFF_R) ?? 0; return d >= DIFF_VETO && (changeArea(M, x, y, DIFF_R, true) ?? 0) < 0.9*d; };
   let kept = holes.filter(h => { if (h.est || h.manual) return true; const m = imgToMm(cal, h.x, h.y); return nouveau(m.x, m.y); });
   info.veto = holes.length - kept.length;
   const real = kept.filter(h => !h.est), est = kept.filter(h => h.est);
@@ -327,12 +372,16 @@ function diffRefine(holes){
     // zones assombries : somme glissante sur un carré de 9 mm, maxima pris un à un
     const {n, half, D, thr} = M, C = new Float32Array((n+1)*(n+1));
     for (let j = 0; j < n; j++) for (let i = 0; i < n; i++){ const o = (j+1)*(n+1) + i+1; C[o] = (D[j*n + i] > thr ? 1 : 0) + C[o-n-1] + C[o-1] - C[o-n-2]; }
-    const w = Math.round(4.5/TEX_STEP), box = (i, j) => { const a = Math.max(0, i-w), b = Math.max(0, j-w), c = Math.min(n, i+w+1), d = Math.min(n, j+w+1);
+    const w = Math.round(4.5/TEX_STEP);
+    /** @param {number} i @param {number} j */
+    const box = (i, j) => { const a = Math.max(0, i-w), b = Math.max(0, j-w), c = Math.min(n, i+w+1), d = Math.min(n, j+w+1);
       return C[d*(n+1) + c] - C[b*(n+1) + c] - C[d*(n+1) + a] + C[b*(n+1) + a]; };
     // pas d'exclusion autour des anciens trous : ils ne changent pas d'une photo à l'autre, sauf si un coup y tombe
-    const taken = real.map(h => imgToMm(cal, h.x, h.y)), added = [];
+    const taken = real.map(h => imgToMm(cal, h.x, h.y));
+    /** @type {Point[]} */ const added = [];
+    /** @param {number} x @param {number} y @param {number} r */
     const near = (x, y, r) => taken.concat(added).some(p => Math.hypot(p.x - x, p.y - y) < r);
-    const cands = [];
+    /** @type {number[][]} */ const cands = [];
     for (let j = w; j < n-w; j += 2) for (let i = w; i < n-w; i += 2){ const x = -half + i*TEX_STEP, y = half - j*TEX_STEP;
       if (Math.hypot(x, y) > 105) continue; const v = box(i, j)*TEX_STEP*TEX_STEP; if (v >= DIFF_ADD) cands.push([v, i, j]); }
     cands.sort((a, b) => b[0] - a[0]);
@@ -360,21 +409,33 @@ function diffRefine(holes){
 // (sinon rien ne se distingue du bruit : changement de zoom, flou, balle passée dans un trou). Position déduite de la
 // zone qui a changé : pointillé, « à vérifier ».
 let DIFF_COL = !window.__noCol;
+/** @type {{img: HTMLCanvasElement | null, P: ReleveCouleur, n: number, cur: ReleveCouleur | null, Ca: ReleveCouleur} | null} */
 let lvColLast = null;   // v38 : déclaré ici (écrit par colRefine, lu par le direct Longue-Vue)
+/** @param {typeof lvColLast} v */
 const setLvColLast = v => { lvColLast = v; };
+/**
+ * @typedef {{det: true, h: Trou, x: number, y: number, w: number}} CandidatTrou  impact trouvé sur la photo
+ * @typedef {CandidatTrou | (PicCouleur & {det?: undefined})} Candidat  impact trouvé ou changement de couleur seul
+ */
+/** @param {Trou[]} holes @param {Calage} cal @returns {Trou[] | null} null si le changement de couleur n'a pu être mesuré */
 function colRefine(holes, cal){
-  const t0 = performance.now(), pc = state.prevCol; if (!pc.raster) pc.raster = colorRaster(pc.cal, COL_HALF, pc.img);
-  const cr = colorRaster(cal), t1 = performance.now(), M = colorDiff(pc.raster, cr); if (!M) return null;
+  const t0 = performance.now(), pc = state.prevCol; if (!pc) return null;
+  if (!pc.raster) pc.raster = colorRaster(pc.cal, COL_HALF, pc.img);
+  const cr = colorRaster(cal), t1 = performance.now(), M = colorDiff(pc.raster, cr); if (!M || !pc.raster) return null;
   lvColLast = {img: state.img, P: pc.raster, n: pc.avgN || 1, cur: cr, Ca: M.Ca};    // v32 : pour la référence moyennée du direct
   const t2 = performance.now();
-  const nShots = Math.round(+$("fShots").value) || 0, info = {ms: [Math.round(t1-t0), Math.round(t2-t1)], tm: M.tm, veto: 0, ajout: 0, couleur: true, flou: M.flou, lk: M.lk, pics: []};
+  const nShots = Math.round(+$("fShots").value) || 0;
+  /** @type {InfoDiff} */
+  const info = {ms: [Math.round(t1-t0), Math.round(t2-t1)], tm: M.tm, veto: 0, ajout: 0, couleur: true, flou: M.flou, lk: M.lk, pics: []};
   // chiffres imprimés (axes, à 37,5 + 25 k mm) : leur flou change d'une image à l'autre ; un changement centré dessus
   // compte moitié moins (06/11 : les « 5 » à 112 mm faisaient le plus fort changement de 5 photos sans coup dessus)
+  /** @param {Point} p */
   const surChiffre = p => { const ax = Math.abs(p.x), ay = Math.abs(p.y), rad = Math.max(ax, ay);
     return Math.min(ax, ay) < 9 && rad > 30 && Math.abs(rad - (37.5 + 25*Math.max(0, Math.round((rad - 37.5)/25)))) < 6; };
   // ancien trou : son bord flou change aussi d'une image à l'autre (06/11, photo 25 : l'ancien trou de la série 11 venait
   // juste derrière le vrai coup). Un coup peut tomber dans un ancien trou : on ne l'écarte pas, il compte 20 % de moins.
   const anciens = (state.carry || []).map(c => c.mm);
+  /** @param {Point} p */
   const surAncien = p => anciens.some(a => Math.hypot(a.x - p.x, a.y - p.y) < 4);
   M.peaks.forEach(p => { p.w = (surChiffre(p) ? p.v*COL_DIGIT : p.v)*(surAncien(p) ? COL_OLD : 1); }); M.peaks.sort((a, b) => b.w - a.w);
   info.pics = M.peaks.slice(0, 4).map(p => [Math.round(p.x), Math.round(p.y), +p.w.toFixed(1)]);
@@ -385,6 +446,7 @@ function colRefine(holes, cal){
   // et le premier candidat écarté de COL_RATIO (sinon rien ne se distingue du bruit : zoom changé, flou, balle passée
   // dans un trou). Sans nombre annoncé, seuls les impacts trouvés sont filtrés.
   const fixe = holes.filter(h => h.est || h.manual);
+  /** @type {CandidatTrou[]} */
   const det = holes.filter(h => !h.est && !h.manual).map(h => { const m = imgToMm(cal, h.x, h.y), v = colAt(M, m.x, m.y);
     return {h, x: m.x, y: m.y, w: surChiffre(m) ? v*COL_DIGIT : v, det: true}; });
   const detOk = det.filter(c => c.w >= keepMin);
@@ -393,12 +455,15 @@ function colRefine(holes, cal){
   if (!nShots) kept = detOk.map(c => c.h).concat(fixe);
   else {
     const pk = M.peaks.filter(p => Math.hypot(p.x, p.y) <= 120 && !det.some(c => Math.hypot(c.x - p.x, c.y - p.y) < 7));
-    const all = detOk.concat(pk).sort((a, b) => b.w - a.w), sel = [];
+    /** @type {Candidat[]} */ const all = [...detOk, ...pk], sel = [];
+    all.sort((a, b) => b.w - a.w);
     for (let k = 0; k < all.length && sel.length < nShots; k++){ const c = all[k];
       if (c.det){ sel.push(c); continue; }
       const next = all.slice(k+1).find(o => !o.det), ref = next ? next.w : 0;
       if (c.w < COL_FLOOR || c.w < COL_RATIO*ref) break;
       sel.push(c); }
+    /** @param {Candidat} c @returns {c is CandidatTrou} */
+    const estTrou = c => c.det === true;
     const added = sel.filter(c => !c.det).map(p => {
       // centre : barycentre du changement (au-dessus de la moitié du pic) dans un disque de 5 mm
       const {n, half, S} = M, i0 = Math.round((p.x + half)/TEX_STEP), j0 = Math.round((half - p.y)/TEX_STEP), r = 10;
@@ -407,21 +472,24 @@ function colRefine(holes, cal){
         if (i < 0 || j < 0 || i >= n || j >= n) continue; const v = S[j*n + i]; if (!(v > 0.5*p.v)) continue;
         const w = v - 0.5*p.v; sx += w*(-half + i*TEX_STEP); sy += w*(half - j*TEX_STEP); sw += w; }
       return sw ? {x: sx/sw, y: sy/sw} : {x: p.x, y: p.y}; });
-    info.ajout = added.length; info.veto += detOk.length - sel.filter(c => c.det).length;
-    const real = sel.filter(c => c.det).map(c => c.h), est = fixe.filter(h => h.est && !h.manual), man = fixe.filter(h => h.manual);
+    info.ajout = added.length; info.veto += detOk.length - sel.filter(estTrou).length;
+    const real = sel.filter(estTrou).map(c => c.h), est = fixe.filter(h => h.est && !h.manual), man = fixe.filter(h => h.manual);
     const pts = added.map(m => { const q = mmToImg(cal, m.x, m.y); return {x: q.x, y: q.y, est: true, diff: true}; });
     kept = real.concat(pts, man, est.slice(0, Math.max(0, nShots - real.length - pts.length - man.length)));
   }
   if (state.lastDetect) state.lastDetect.diff = info;
   return kept;
 }
+/** Recale la photo sur la précédente (rotation, décalage) : modifie state.handles et state.lastAlign. */
 function alignToPrev(){
   const pts = state.prevPts; if (!pts || !pts.length) return;
   // v36 : la grille des trous de la photo (detectHoles(true)) ne sert qu'à noter un recalage par les trous ; quand les anneaux
   // et l'image donnent la rotation et le décalage, elle n'est plus calculée (un passage de détection en moins par photo).
-  let g = null; const G = GRID_N;
-  const score = (th, tx, ty) => { if (!g){ detectHoles(true); g = state.curGrid; } if (!g) return 0;
-    const look = (x,y) => { const gx=Math.floor((x+260)/GRID_C), gy=Math.floor((y+260)/GRID_C); return (gx>=0&&gy>=0&&gx<G&&gy<G) ? g[gy*G+gx] : 0; };
+  /** @type {Uint8Array | null | undefined} */ let g = null; const G = GRID_N;
+  /** @param {number} th @param {number} tx @param {number} ty */
+  const score = (th, tx, ty) => { if (!g){ detectHoles(true); g = state.curGrid; } if (!g) return 0; const gg = g;
+    /** @param {number} x @param {number} y */
+    const look = (x,y) => { const gx=Math.floor((x+260)/GRID_C), gy=Math.floor((y+260)/GRID_C); return (gx>=0&&gy>=0&&gx<G&&gy<G) ? gg[gy*G+gx] : 0; };
     const c=Math.cos(th), sn=Math.sin(th); let n=0; for (const [x,y] of pts) n += look(c*x - sn*y + tx, sn*x + c*y + ty); return n; };
   // Rotation donnée par les anneaux de chiffres (ringRotation) ; à défaut par les quatre « 9 » ; sinon par les trous seuls.
   // Pour les « 9 » : un décalage du centre fait tourner en sens opposé deux chiffres opposés (0,5 mm ≈ 0,8° à 37,5 mm),
@@ -430,14 +498,15 @@ function alignToPrev(){
   const rings = ringPolar(getCal()), rr = ringRotation(state.prevRings, rings);
   if (rr){ thD = (state.prevRingTh || 0) - rr.deg*Math.PI/180; src = "anneaux"; }     // repère des trous : y vers le bas, sens inverse
   const cur = thD == null ? digitAngles(getCal()) : null, prv = state.prevDigits;
-  if (cur && prv){ const dd = cur.map((v,i) => v != null && prv[i] != null ? v - prv[i] : null);
-    const pairs = [[0,2],[1,3]].filter(([i,j]) => dd[i] != null && dd[j] != null).map(([i,j]) => (dd[i]+dd[j])/2);
+  if (cur && prv){ const dd = cur.map((v,i) => { const p = prv[i]; return v != null && p != null ? v - p : null; });
+    /** @type {number[]} */ const pairs = [];
+    for (const [i, j] of [[0,2],[1,3]]){ const a = dd[i], b = dd[j]; if (a != null && b != null) pairs.push((a+b)/2); }
     if (pairs.length === 1 || (pairs.length === 2 && Math.abs(pairs[0]-pairs[1]) <= 1))
     { thD = -pairs.reduce((a,v)=>a+v,0)/pairs.length*Math.PI/180; src = "chiffres"; } }
   const ts = thD != null && TEX_ALIGN ? texShift(state.prevTex, texGrad(getCal(), 110), thD) : null;
   let s0 = 0, best;
   // Les trous n'affinent pas ce décalage : essayé à ± 0,5 mm, le banc recule (23/10 : 29 → 28 sur 30 ; 06/11 : 27 → 24).
-  if (ts){ best = {v: 0, th: thD, tx: ts.tx, ty: ts.ty}; src = "anneaux+image"; }     // gain non calculé : champ informatif, lu nulle part
+  if (ts && thD != null){ best = {v: 0, th: thD, tx: ts.tx, ty: ts.ty}; src = "anneaux+image"; }     // gain non calculé : champ informatif, lu nulle part
   else {
   s0 = score(0,0,0); best = thD != null ? {v:score(thD,0,0), th:thD, tx:0, ty:0} : {v:s0, th:0, tx:0, ty:0};
   const angles = thD != null ? [thD] : []; if (thD == null) for (let d=-5; d<=5; d+=0.5) angles.push(d*Math.PI/180);
@@ -450,7 +519,8 @@ function alignToPrev(){
   state.lastAlign = {rot: best.th*180/Math.PI, tx: best.tx, ty: best.ty, gain: s0 ? best.v/s0 : 0, chiffres: thD != null, source: src, corr: rr ? +rr.corr.toFixed(2) : null, pic: ts ? ts.pic : null};
   if (thD == null && best.v < s0*1.05 + 5) return;
   state.ringRef = {img: state.img, rings, th: best.th};
-  const cal = getCal(), [a,b,c,d] = cal.M, co = Math.cos(best.th), sn = Math.sin(best.th);
+  const cal = getCal(); if (!cal) return;
+  const [a,b,c,d] = cal.M, co = Math.cos(best.th), sn = Math.sin(best.th);
   const cx = cal.chx + a*best.tx + b*best.ty, cy = cal.chy + c*best.tx + d*best.ty;
   state.handles = handlesFrom(cx, cy, [a*co + b*sn, -a*sn + b*co, c*co + d*sn, -c*sn + d*co]);
 }
