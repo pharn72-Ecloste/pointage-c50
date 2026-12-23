@@ -62,6 +62,7 @@ interface ElementsC50 {
   "fUnit": HTMLElementTagNameMap["select"];
   "fV0": HTMLElementTagNameMap["input"];
   "fVsd": HTMLElementTagNameMap["input"];
+  "hAbim": HTMLElementTagNameMap["p"];
   "hArme": HTMLElementTagNameMap["select"];
   "hDist": HTMLElementTagNameMap["select"];
   "hint": HTMLElementTagNameMap["div"];

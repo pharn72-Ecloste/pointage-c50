@@ -1,6 +1,6 @@
 // @ts-check
 // Pointage C50 : module « interface ». Code sorti tel quel de index.html en v38 (modules natifs, sans compilation).
-import { $, R_BLACK, R_X, ZONE_W, calMm, ctx2d, fmt, sgn, state } from "./commun.js";
+import { $, R_BLACK, R_X, ZONE_W, avecDelai, calMm, clicVal, ctx2d, distM, fmt, msgErreur, nbCoups, sgn, state } from "./commun.js";
 import { analyzeFliers, computeStats, scoreOf, scoreShot } from "./score.js";
 import { calibrate, getCal, imgToMm, mmToImg, rgbHSV } from "./calage.js";
 import { detectAndMerge, detectHoles, prepareNextSeries, serColor } from "./detection.js";
@@ -114,13 +114,13 @@ function render(){
     poly(t => [R*Math.cos(t), R*Math.sin(t)]); ctx.lineWidth = (R===R_BLACK?1.6:0.8)*lw; ctx.setLineDash(R===R_BLACK?[]:[4*lw,4*lw]); ctx.stroke(); }
   ctx.setLineDash([]);
   // impacts
-  const shots = currentShots(), st = computeStats(shots, cal_mm, +$("fDist").value);
+  const shots = currentShots(), st = computeStats(shots, cal_mm, distM());
   const mx = st.mx ?? NaN, my = st.my ?? NaN;   // définis dès qu'il y a un impact
   ctx.lineWidth = 2*lw;
   state.holes.forEach((h,i) => { const u = shots[i]; disc(u.x, u.y, cal_mm/2);
     ctx.strokeStyle = holeColor(h); ctx.setLineDash(h.split || h.est ? [4*lw,3*lw] : []); ctx.stroke(); });
   ctx.setLineDash([]);
-  const fa = analyzeFliers(shots, cal_mm, +$("fDist").value, $("fHand").value);
+  const fa = analyzeFliers(shots, cal_mm, distM(), $("fHand").value);
   if (st.n >= 2 && st.esI != null && st.esJ != null){ // écart : segment entre les deux impacts les plus éloignés
     seg(shots[st.esI], shots[st.esJ]); ctx.strokeStyle="rgba(255,255,255,.85)"; ctx.lineWidth=1.2*lw; ctx.setLineDash([3*lw,3*lw]); ctx.stroke(); ctx.setLineDash([]);
   }
@@ -270,8 +270,23 @@ $("bAutoCal").onclick = () => { pushUndo(); const ok = calibrate(); if (!ok || s
 
 // photo → zone de dessin prête pour l'analyse. Toujours le même résultat pour un même fichier : la revue d'un lot
 // (v29) redécode la photo d'une série au lieu de garder 30 images en mémoire.
-/** @param {File} file @returns {Promise<HTMLCanvasElement>} */
+// v42 : fichier vérifié avant décodage (type, taille), décodage limité à 20 s. Une photo de téléphone fait 3 à 15 Mo.
+const MAX_MO = 40, DELAI_DECODAGE = 20000;
+/** Raison de refuser un fichier avant de le décoder, ou null. @param {File} file @returns {string | null} */
+function refusImage(file){
+  if (file.type && !file.type.startsWith("image/")) return `« ${file.name} » n'est pas une photo.`;
+  if (!file.size) return `« ${file.name} » est vide.`;
+  if (file.size > MAX_MO * 1e6) return `« ${file.name} » est trop lourd (${Math.round(file.size / 1e6)} Mo, ${MAX_MO} Mo au plus).`;
+  return null;
+}
+/** @param {File} file @returns {Promise<HTMLCanvasElement>} rejette avec un message à afficher (refus, illisible, trop long) */
 function decodeFile(file){
+  const refus = refusImage(file);
+  if (refus) return Promise.reject(new Error(refus));
+  return avecDelai(decodeImage(file), DELAI_DECODAGE, `Lecture de « ${file.name} »`);
+}
+/** @param {File} file @returns {Promise<HTMLCanvasElement>} */
+function decodeImage(file){
   return new Promise((ok, ko) => {
     const url = URL.createObjectURL(file), im = new Image();
     im.onload = () => {
@@ -283,7 +298,7 @@ function decodeFile(file){
       const oc = lvFindOculaire(c);
       ok(oc ? lvCrop(c, oc) ?? c : c);
     };
-    im.onerror = () => { URL.revokeObjectURL(url); ko(new Error("illisible")); };
+    im.onerror = () => { URL.revokeObjectURL(url); ko(new Error(`« ${file.name} » est illisible : essaie un JPEG ou un PNG.`)); };
     im.src = url;
   });
 }
@@ -292,7 +307,7 @@ function loadFile(file, next){
   if (!file || occupe()) return;
   lastFileSig = fileSig(file);
   if (!next) lotEnd();
-  decodeFile(file).then(c => setImage(c, false, next), () => { $("hint").innerHTML = "<b>Image illisible.</b> Essaie un JPEG ou un PNG."; });
+  decodeFile(file).then(c => setImage(c, false, next), e => { $("hint").innerHTML = `<b>Photo non chargée.</b> ${esc(msgErreur(e))}`; });
 }
 
 // ---------- import d'une séance par lot (v29) ----------
@@ -336,15 +351,15 @@ function lotRenderList(){
 $("fileLot").onchange = () => { const inp = $("fileLot"), files = [...(inp.files || [])]; inp.value = ""; if (!files.length || occupe()) return;
   lotEnd(); const {items, ordre} = lotSort(files), l = {items, k: 0, master: [], hidden: []}; lot = l;
   $("lotOrder").textContent = `(${ordre} : vérifie l'ordre, retire les doublons, indique les coups de chaque photo)`;
-  $("lotAll").value = String(Math.max(0, Math.round(+$("fShots").value) || 1)); l.items.forEach(it => it.coups = +$("lotAll").value);
+  $("lotAll").value = String(nbCoups() || 1); l.items.forEach(it => it.coups = +$("lotAll").value);
   $("lotProg").textContent = ""; $("lotBox").hidden = false; lotRenderList(); };
-$("lotList").addEventListener("input", e => { const t = e.target; if (!(t instanceof HTMLInputElement)) return; const i = t.dataset.c; if (i != null && lot) lot.items[+i].coups = Math.max(0, Math.round(+t.value) || 0); });
+$("lotList").addEventListener("input", e => { const t = e.target; if (!(t instanceof HTMLInputElement)) return; const i = t.dataset.c; if (i != null && lot) lot.items[+i].coups = Math.max(0, Math.min(500, Math.round(+t.value) || 0)); });
 $("lotList").addEventListener("click", e => { if (!lot || lot.running || !(e.target instanceof Element)) return; const b = e.target.closest("button"); if (!b) return; const it = lot.items;
   if (b.dataset.up != null){ const i = +b.dataset.up; [it[i-1], it[i]] = [it[i], it[i-1]]; }
   else if (b.dataset.dn != null){ const i = +b.dataset.dn; [it[i+1], it[i]] = [it[i], it[i+1]]; }
   else if (b.dataset.rm != null){ const [x] = it.splice(+b.dataset.rm, 1); if (x && x.url) URL.revokeObjectURL(x.url); }
   lotRenderList(); });
-$("lotAllOk").onclick = () => { if (!lot) return; const v = Math.max(0, Math.round(+$("lotAll").value) || 0); lot.items.forEach(it => it.coups = v); lotRenderList(); };
+$("lotAllOk").onclick = () => { if (!lot) return; const v = nbCoups("lotAll"); lot.items.forEach(it => it.coups = v); lotRenderList(); };
 $("lotNo").onclick = () => { if (lot && !lot.running) lotEnd(); };
 /** @returns {Promise<void>} */
 const tick = () => new Promise(r => setTimeout(r, 30));
@@ -377,7 +392,7 @@ $("lotGo").onclick = async () => {
       its[i].ring = state.ringRef && state.ringRef.img === state.img ? state.ringRef : null;   // anneaux bruts de cette photo
       its[i].found = state.holes.filter(h => (h.s||0) === state.curSeries && !h.est).length;   // estimés exclus : à vérifier
     }
-  } catch(err){ $("lotProg").textContent = "Une photo est illisible : retire-la de la liste."; l.running = false; $("lotGo").disabled = false; verrou(false); return; }
+  } catch(err){ $("lotProg").textContent = `Analyse arrêtée. ${msgErreur(err)} Retire cette photo de la liste.`; l.running = false; $("lotGo").disabled = false; verrou(false); return; }
   $("fShots").value = fs0; l.running = false; verrou(false);
   l.k = its.length - 1; l.hidden = []; $("lotBox").hidden = true;
   lotShowNav(); refresh(); $("fAddSer").value = String(l.k);
@@ -412,6 +427,8 @@ async function lotShow(k){
     $("fShots").value = String(it.coups);
     fit(); setMode(it.doute ? "calib" : "add");
     if (it.doute) $("hint").innerHTML = CAL_DOUTE + HINTS.calib;
+  } catch(err){   // v42 : photo devenue illisible (fichier déplacé ou effacé du téléphone) : la série affichée ne change pas
+    $("hint").innerHTML = `<b>Série ${k+1} non affichée.</b> ${esc(msgErreur(err))}`; l.running = false; return;
   } finally { l.running = false; }
   lotShowNav(); refresh(); $("fAddSer").value = String(k);   // un impact ajouté va dans la série affichée
 }
@@ -432,7 +449,7 @@ function lotShowNav(){
 }
 $("lotPrev").onclick = () => lot && lotShow(lot.k - 1);
 $("lotNext").onclick = () => lot && lotShow(lot.k + 1);
-$("fShots").addEventListener("input", () => { if (lot && !lot.running && lot.items[lot.k]){ lot.items[lot.k].coups = Math.max(0, Math.round(+$("fShots").value) || 0); lotShowNav(); } });
+$("fShots").addEventListener("input", () => { if (lot && !lot.running && lot.items[lot.k]){ lot.items[lot.k].coups = nbCoups(); lotShowNav(); } });
 // « Annuler la dernière photo » (v28) : avant chaque « Photo série suivante », l'état de l'onglet est copié (photo,
 // impacts, calage, mémoire « déjà troué ») ; le bouton le remet, et la série ajoutée disparaît avec sa photo. Le 06/11,
 // une même photo importée deux fois avait laissé une série vide qu'on ne pouvait plus retirer. Un seul niveau : chaque
@@ -520,9 +537,9 @@ function renderSeries(shots, sers, cal_mm, dist, card, body, msgEl, nSer){
 function refresh(){
   render();
   if (lot && !lot.running && lot.items[lot.k] && !$("lotNav").hidden) lotShowNav();   // v30 : compteur et ⚠ suivent les corrections
-  const cal_mm = calMm(), dist = +$("fDist").value;
+  const cal_mm = calMm(), dist = distM();
   const shots = currentShots(), st = computeStats(shots, cal_mm, dist);
-  const ld = state.lastDetect, nS = Math.round(+$("fShots").value)||0;
+  const ld = state.lastDetect, nS = nbCoups();
   let info = (state.curSeries ? `Série ${state.curSeries+1} · ` : "") + st.n + (st.n>1?" impacts":" impact");
   if (ld) info += ` · ${ld.blobs} trous · ${state.detectMode==="couleur"?"trou modèle":"auto"}`;
   const nCur = state.holes.filter(h => (h.s||0) === state.curSeries).length, miss = nS ? nS - nCur : 0;
@@ -563,7 +580,7 @@ function refresh(){
   if (st.n >= 1){
     const faC = analyzeFliers(shots, cal_mm, dist, $("fHand").value);
     const base = faC && faC.fliers.length ? faC.core : st;
-    const cv_ = +$("fClick").value, unit = $("fUnit").value;
+    const cv_ = clicVal() ?? 0, unit = $("fUnit").value;
     /** @param {number} v */
     const ang = v => unit==="moa" ? st.toMoa(v) : st.toMrad(v);
     // un décalage inférieur à 2 erreurs-types n'est pas distinguable du hasard
@@ -622,7 +639,7 @@ $("shotBody").addEventListener("click", e => {
 // (on ne redessine pas les boutons : ce « change » part quand on quitte le champ, souvent en touchant une autre arme,
 // et un bouton remplacé à cet instant perdrait le toucher)
 /** @type {const} */ (["fClick","fUnit"]).forEach(id => $(id).addEventListener("change", () => { const a = armeCourante(); if (!a) return;
-  a.click = +$("fClick").value || null; a.unit = $("fUnit").value; saveTireurs();
+  a.click = clicVal(); a.unit = $("fUnit").value; saveTireurs();
   const el = $("presets").querySelector(`.chip[data-i="${tireurs[curTireur].armes.indexOf(a)}"] .chiplbl`); if (el) el.textContent = armeLabel(a); }));
 $("fArme").addEventListener("input", () => { saveSettings(); markPreset(); });
 $("fCal").addEventListener("change", markPreset);

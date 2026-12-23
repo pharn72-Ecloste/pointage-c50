@@ -1,6 +1,6 @@
 // @ts-check
 // Pointage C50 : module « series ». Code sorti tel quel de index.html en v38 (modules natifs, sans compilation).
-import { $, ctx2d, state } from "./commun.js";
+import { $, ctx2d, nbCoups, state } from "./commun.js";
 import { getCal, handlesFrom, imgToMm, mmToImg } from "./calage.js";
 import { GRID_C, GRID_N, detectHoles } from "./detection.js";
 
@@ -360,7 +360,7 @@ function diffRefine(holes){
   const cal = getCal(); if (!cal) return holes;
   if (DIFF_COL && state.prevCol){ const r = colRefine(holes, cal); if (r) return r; }
   const M = diffMap(); if (!M) return holes;
-  const nShots = Math.round(+$("fShots").value) || 0, info = {veto: 0, ajout: 0};
+  const nShots = nbCoups(), info = {veto: 0, ajout: 0};
   // un trou ne fait que s'assombrir ; un chiffre ou un cordon flou s'assombrit d'un côté et s'éclaircit de l'autre
   /** @param {number} x @param {number} y */
   const nouveau = (x, y) => { const d = changeArea(M, x, y, DIFF_R) ?? 0; return d >= DIFF_VETO && (changeArea(M, x, y, DIFF_R, true) ?? 0) < 0.9*d; };
@@ -424,7 +424,7 @@ function colRefine(holes, cal){
   const cr = colorRaster(cal), t1 = performance.now(), M = colorDiff(pc.raster, cr); if (!M || !pc.raster) return null;
   lvColLast = {img: state.img, P: pc.raster, n: pc.avgN || 1, cur: cr, Ca: M.Ca};    // v32 : pour la référence moyennée du direct
   const t2 = performance.now();
-  const nShots = Math.round(+$("fShots").value) || 0;
+  const nShots = nbCoups();
   /** @type {InfoDiff} */
   const info = {ms: [Math.round(t1-t0), Math.round(t2-t1)], tm: M.tm, veto: 0, ajout: 0, couleur: true, flou: M.flou, lk: M.lk, pics: []};
   // chiffres imprimés (axes, à 37,5 + 25 k mm) : leur flou change d'une image à l'autre ; un changement centré dessus

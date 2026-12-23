@@ -1,10 +1,10 @@
 // @ts-check
 // Pointage C50 : module « historique ». Code sorti tel quel de index.html en v38 (modules natifs, sans compilation).
-import { $, $dyn, $type, MOA_PER_MRAD, R_BLACK, R_X, ZONE_W, calMm, codeErreur, fmt, ls, sgn, state } from "./commun.js";
+import { $, $dyn, $type, MOA_PER_MRAD, R_BLACK, R_X, ZONE_W, calMm, clicVal, codeErreur, distM, fmt, ls, sgn, state } from "./commun.js";
 import { analyzeFliers, computeStats, sigmaCI, toPts } from "./score.js";
 import { serColor } from "./detection.js";
 import { currentShots, lot, lotShow, occupe, refresh, renderSeries } from "./interface.js";
-import { esc, nettoieSeance } from "./donnees.js";
+import { esc, nettoieSeance, reglagesLus, seancesLues, tireursLus } from "./donnees.js";
 
 // ---------- tireurs et armes ----------
 // c50_tireurs : [{nom, armes:[{arme, cal, dist, click?, unit?}]}] (click/unit depuis la v16 : valeur d'un clic de ses organes de visée). Le premier est le propriétaire du téléphone : ses séances n'ont
@@ -15,16 +15,10 @@ const PRESETS = {
   wm:   {arme:"Bergara Wilderness Thumbhole", cal:"7.82", dist:100, click:"", unit:"mrad"},
   blk:  {arme:"Daniel Defense DDM4 300S", cal:"7.82|blk", dist:50, click:"", unit:"mrad"}
 };
-/**
- * Tireur lu (stockage, sauvegarde) : nom et liste d'armes, comme avant la v41. Le contenu de chaque arme n'est pas vérifié ici
- * (lot 3 du plan de modernisation).
- * @param {unknown} t @returns {t is Tireur}
- */
-const estTireur = t => !!t && typeof t === "object" && typeof (/** @type {{nom?: unknown}} */ (t)).nom === "string"
-  && Array.isArray((/** @type {{armes?: unknown}} */ (t)).armes);
-const tireursLus = ls.get("c50_tireurs", null);
+// v42 : chaque tireur et chaque arme sont vérifiés ; un tireur illisible est écarté sans faire perdre les autres.
+const tireursStockes = tireursLus(ls.get("c50_tireurs", null), true);
 /** @type {Tireur[]} */
-let tireurs = Array.isArray(tireursLus) && tireursLus.length && tireursLus.every(estTireur) ? tireursLus
+let tireurs = tireursStockes.length ? tireursStockes
   : [{nom:"Moi", armes: Object.values(PRESETS).map(p => ({arme:p.arme, cal:p.cal, dist:p.dist}))}];
 let curTireur = 0;                                    // index dans tireurs
 const saveTireurs = () => ls.set("c50_tireurs", tireurs);
@@ -52,7 +46,7 @@ function renderPresets(){
   }; });
   $type("bArmeAdd", HTMLButtonElement).onclick = () => { const arme = $("fArme").value.trim(); if (!arme){ $("fArme").focus(); return; }
     /** @type {Arme} */
-    const a = {arme, cal: $("fCal").value, dist: +$("fDist").value || 25, click: +$("fClick").value || null, unit: $("fUnit").value}, k = t.armes.findIndex(x => x.arme === arme && x.cal === a.cal);
+    const a = {arme, cal: $("fCal").value, dist: distM() || 25, click: clicVal(), unit: $("fUnit").value}, k = t.armes.findIndex(x => x.arme === arme && x.cal === a.cal);
     if (k >= 0) t.armes[k] = a; else t.armes.push(a); saveTireurs(); renderPresets(); };
   markPreset();
 }
@@ -97,15 +91,8 @@ async function renameSessionsTireur(old, nom){
   if (store.kind !== "db") persistSessions();
 }
 function saveSettings(){ ls.set("c50_settings", {mun:$("fMun").value, pos:$("fPos").value, hand:$("fHand").value, arme:$("fArme").value, cal:$("fCal").value, dist:$("fDist").value, click:$("fClick").value, unit:$("fUnit").value, tireur: tireurs[curTireur].nom}); }
-/** @typedef {{mun?: string | number, pos?: string | number, hand?: string | number, arme?: string | number, cal?: string | number, dist?: string | number, click?: string | number, unit?: string | number, tireur?: string | number}} Reglages  c50_settings */
-/** Réglages enregistrés : un champ qui n'est ni texte ni nombre est ignoré (v41). @returns {Reglages} */
-function lireReglages(){
-  const v = ls.get("c50_settings", PRESETS.p320);
-  if (!v || typeof v !== "object") return {};
-  const r = /** @type {Record<string, unknown>} */ (v), out = /** @type {Record<string, string | number>} */ ({});
-  for (const k of ["mun", "pos", "hand", "arme", "cal", "dist", "click", "unit", "tireur"]){ const x = r[k]; if (typeof x === "string" || typeof x === "number") out[k] = x; }
-  return out;
-}
+/** Réglages enregistrés, vérifiés (v41, v42). */
+const lireReglages = () => reglagesLus(ls.get("c50_settings", PRESETS.p320));
 function loadSettings(){
   const s = lireReglages();
   $("fHand").value = String(s.hand||"droitier"); $("fMun").value = String(s.mun||""); if (s.pos) $("fPos").value = String(s.pos); $("fArme").value = String(s.arme||""); $("fCal").value = String(s.cal||"9.0"); $("fDist").value = String(s.dist||25); $("fClick").value = String(s.click||""); $("fUnit").value = String(s.unit||"mrad");
@@ -125,9 +112,11 @@ const today = () => { const d = new Date(); return d.getFullYear()+"-"+String(d.
  */
 /** @type {{kind: "pending" | "local", sessions: Seance[]} | {kind: "db", db: BaseClaude, sessions: Seance[]}} */
 let store = {kind:"pending", sessions:[]};
-/** Séance lisible (objet avec une liste de coups) : les autres ne s'affichent pas. @param {unknown} s @returns {s is Seance} */
-const estSeance = s => !!s && typeof s === "object" && Array.isArray((/** @type {{shots?: unknown}} */ (s)).shots);
-/** v41 : entrées illisibles du stockage, réécrites telles quelles à chaque enregistrement pour ne rien perdre. @type {unknown[]} */
+/**
+ * Séances abîmées (v41, v42) : entrées du stockage qui ne sont pas des séances lisibles, ou texte JSON cassé. Gardées telles
+ * quelles en fin de liste à chaque enregistrement, signalées dans l'historique et incluses dans la sauvegarde .json.
+ * @type {unknown[]}
+ */
 let illisibles = [];
 /** @param {Seance} o @returns {Omit<Seance, "id">} copie sans identifiant */
 const sansId = o => { const {id, ...reste} = o; return reste; };
@@ -143,14 +132,14 @@ async function initStore(){
     store = {kind:"db", db: base, sessions:[]};
     setSync("ok", "Historique synchronisé");
     base.collection("seances").onSnapshot(snap => {
-      store.sessions = snap.docs.flatMap(d => { if (!d.exists) return []; const x = d.data(), o = {...(x && typeof x === "object" ? x : {}), id:d.id}; return estSeance(o) ? [o] : []; });
+      store.sessions = snap.docs.flatMap(d => { if (!d.exists) return []; const o = nettoieSeance(d.data()); return o ? [{...o, id: d.id}] : []; });   // v42 : même vérification qu'un fichier
       renderHistory();
     }, err => { setSync("local", "Synchro interrompue"); });
   } else {
-    const lues = ls.get("c50_seances", []), tout = Array.isArray(lues) ? lues : lues == null ? [] : [lues];   // une valeur inattendue est gardée, pas écrasée
-    illisibles = tout.filter(x => !estSeance(x));
-    store = {kind:"local", sessions: tout.filter(estSeance)};
-    syncBase = window.claude ? "Historique local (cet appareil)" : "Données enregistrées sur cet appareil · v41";
+    const lu = seancesLues(ls.lire("c50_seances"));   // v42 : séances vérifiées ; un texte cassé est gardé, pas écrasé
+    illisibles = lu.abimees;
+    store = {kind:"local", sessions: lu.seances};
+    syncBase = window.claude ? "Historique local (cet appareil)" : "Données enregistrées sur cet appareil · v42";
     setSync("local", syncBase);
     renderHistory();
   }
@@ -165,13 +154,13 @@ function persistSessions(){
 async function saveSession(){
   if (occupe()) return;
   if (lot && lot.k !== lot.items.length - 1) await lotShow(lot.items.length - 1);   // revue d'un lot : tous les impacts
-  const cal_mm = calMm(), dist = +$("fDist").value, shots = currentShots();
+  const cal_mm = calMm(), dist = distM(), shots = currentShots();
   if (!shots.length) return;
   const calLabel = ($("fCal").selectedOptions[0].textContent ?? "").split(" · ")[0];
   const doc = {
     v:1, date: $("fDate").value || today(), createdAt: Date.now(),
     arme: $("fArme").value.trim() || "Sans nom", calibre: calLabel, caliberMm: cal_mm, distanceM: dist,
-    clickVal: +$("fClick").value || null, clickUnit: $("fUnit").value, note: $("fNote").value.trim(),
+    clickVal: clicVal(), clickUnit: $("fUnit").value, note: $("fNote").value.trim(),
     mun: $("fMun").value.trim(), pos: $("fPos").value, v0: +$("fV0").value || null, vsd: +$("fVsd").value || null,
     // v28 : une dernière série sans impact compte aussi, pour que le tableau des séries reste juste
     series: state.holes.reduce((m,h)=>Math.max(m,(h.s||0)+1), state.sample ? 1 : (state.curSeries||0) + 1),
@@ -217,6 +206,9 @@ function filtered(){
     .sort((x,y) => (x.date+String(x.createdAt)).localeCompare(y.date+String(y.createdAt)));
 }
 function renderHistory(){
+  const nA = illisibles.length, hA = $("hAbim");   // v42 : séances abîmées signalées
+  hA.hidden = !nA;
+  hA.textContent = nA ? `${nA} séance${nA>1?"s":""} abîmée${nA>1?"s":""} dans la mémoire du téléphone : illisible${nA>1?"s":""}, elle${nA>1?"s":""} ne s'affiche${nA>1?"nt":""} pas ici. Rien n'est effacé : elle${nA>1?"s":""} reste${nA>1?"nt":""} gardée${nA>1?"s":""} et part${nA>1?"ent":""} dans la sauvegarde .json.` : "";
   const noms = [...new Set([...tireurs.map(t=>t.nom), ...store.sessions.map(tireurOf)])];
   fillSelect($("hTireur"), noms, "Tous");
   const plusieurs = new Set(store.sessions.map(tireurOf)).size > 1;
@@ -490,33 +482,29 @@ async function saveFile(filename, data, mime){
   $("exportArea").hidden = false; $("exportTxt").value = data; $("exportTxt").select();
 }
 $("bExport").onclick = () => saveFile(`seances-c50-${today()}.csv`, buildCSV(), "text/csv");
-$("bBackup").onclick = () => saveFile(`pointage-c50-sauvegarde-${today()}.json`, JSON.stringify({app:"pointage-c50", v:1, tireurs, sessions: store.sessions}, null, 1), "application/json");
+// v42 : les séances abîmées partent aussi dans la sauvegarde (champ abimees, ignoré par les versions précédentes).
+$("bBackup").onclick = () => saveFile(`pointage-c50-sauvegarde-${today()}.json`, JSON.stringify({app:"pointage-c50", v:1, tireurs, sessions: store.sessions,
+  ...(illisibles.length ? {abimees: illisibles} : {})}, null, 1), "application/json");
 /** Liste de séances d'une sauvegarde : le fichier entier ou son champ sessions. @param {unknown} o @returns {unknown} */
 const listeSauvegarde = o => Array.isArray(o) ? o : o && typeof o === "object" && "sessions" in o ? o.sessions : undefined;
-/**
- * Arme lue dans une sauvegarde (v41 : champs vérifiés ; un calibre absent devient "", une distance absente "").
- * @param {unknown} a @returns {Arme | null}
- */
-function armeLue(a){
-  if (!a || typeof a !== "object") return null;
-  const r = /** @type {Record<string, unknown>} */ (a); if (!r.arme) return null;
-  return {arme: String(r.arme), cal: String(r.cal ?? ""), dist: typeof r.dist === "number" || typeof r.dist === "string" ? r.dist : "",
-    click: typeof r.click === "number" ? r.click || null : null, unit: typeof r.unit === "string" && r.unit ? r.unit : "mrad"};
-}
 $("fRestore").onchange = async () => {
   const inp = $("fRestore"), f = inp.files?.[0]; inp.value = ""; if (!f) return;
   /** @type {unknown} */ let list; try { /** @type {unknown} */ const o = JSON.parse(await f.text()); list = listeSauvegarde(o); } catch(err){ list = null; }
   const msg = $("restoreMsg");
   if (!Array.isArray(list)){ msg.className = "msg err"; msg.textContent = "Fichier non reconnu : choisis une sauvegarde .json de Pointage C50."; return; }
-  try { /** @type {unknown} */ const o = JSON.parse(await f.text());
-    const lus = o && typeof o === "object" && "tireurs" in o && Array.isArray(o.tireurs) ? /** @type {unknown[]} */ (o.tireurs) : [];
-    lus.forEach((t, rang) => { if (!estTireur(t)) return;
-      const cur = tireurs.find(x => x.nom === t.nom) || (rang === 0 ? tireurs[0] : null);   // son propriétaire = le tien
-      const armes = /** @type {unknown[]} */ (t.armes).map(armeLue).filter(a => a != null);
-      if (cur){ for (const a of armes) if (!cur.armes.some(b => b.arme === a.arme && b.cal === a.cal)) cur.armes.push(a); }
-      else tireurs.push({nom: t.nom, armes}); });
-    saveTireurs(); renderTireurs();
-  } catch(err){}
+  /** @type {unknown} */ const o = JSON.parse(await f.text());   // déjà lu sans erreur juste au-dessus
+  const r = o && typeof o === "object" ? /** @type {Record<string, unknown>} */ (o) : {};
+  // les tireurs et armes d'une sauvegarde (v42 : vérifiés par tireursLus ; un clic écrit en texte, « 0,1 », est repris)
+  const lusT = Array.isArray(r.tireurs) ? r.tireurs : [];
+  lusT.forEach((t0, rang) => { const t = tireursLus([t0])[0]; if (!t) return;
+    const cur = tireurs.find(x => x.nom === t.nom) || (rang === 0 ? tireurs[0] : null);   // son propriétaire = le tien
+    if (cur){ for (const a of t.armes) if (!cur.armes.some(b => b.arme === a.arme && b.cal === a.cal)) cur.armes.push(a); }
+    else tireurs.push({nom: t.nom, armes: t.armes}); });
+  if (lusT.length){ saveTireurs(); renderTireurs(); }
+  // séances abîmées d'une sauvegarde v42 : reprises à part, sans doublon
+  const deja = new Set(illisibles.map(x => JSON.stringify(x)));
+  const abimees = Array.isArray(r.abimees) ? r.abimees.filter(x => !deja.has(JSON.stringify(x))) : [];
+  illisibles.push(...abimees);
   const have = new Set(store.sessions.map(s=>s.id)); let added = 0;
   for (const raw0 of list){
     const raw = nettoieSeance(raw0); if (!raw) continue;
@@ -530,7 +518,7 @@ $("fRestore").onchange = async () => {
     } catch(err){ break; }
   }
   let ecrit = true; if (store.kind !== "db"){ ecrit = persistSessions(); renderHistory(); }
-  msg.className = "msg ok"; msg.textContent = `${added} séance${added>1?"s":""} ajoutée${added>1?"s":""} (les séances déjà présentes sont ignorées).${ecrit ? "" : " ⚠ Stockage refusé : non gardé après fermeture."}`;
+  msg.className = "msg ok"; msg.textContent = `${added} séance${added>1?"s":""} ajoutée${added>1?"s":""} (les séances déjà présentes sont ignorées).${abimees.length ? ` ${abimees.length} séance${abimees.length>1?"s":""} abîmée${abimees.length>1?"s":""} reprise${abimees.length>1?"s":""} à part.` : ""}${ecrit ? "" : " ⚠ Stockage refusé : non gardé après fermeture."}`;
 };
 
 // Import des séances d'un autre tireur, depuis sa propre sauvegarde .json. Elles reçoivent son nom (champ tireur)
