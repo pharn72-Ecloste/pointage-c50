@@ -3,7 +3,7 @@
 import { $, $dyn, $type, MOA_PER_MRAD, R_BLACK, R_X, ZONE_W, calMm, clicVal, codeErreur, distM, fmt, ls, sgn, state } from "./commun.js";
 import { analyzeFliers, computeStats, sigmaCI, toPts } from "./score.js";
 import { serColor } from "./detection.js";
-import { currentShots, lot, lotShow, occupe, refresh, renderSeries } from "./interface.js";
+import { currentShots, lot, lotShow, occupe, refresh, renderSeries, surRefresh } from "./interface.js";
 import { esc, nettoieSeance, reglagesLus, seancesLues, tireursLus } from "./donnees.js";
 
 // ---------- tireurs et armes ----------
@@ -118,12 +118,13 @@ let store = {kind:"pending", sessions:[]};
  * @type {unknown[]}
  */
 let illisibles = [];
-/** @param {Seance} o @returns {Omit<Seance, "id">} copie sans identifiant */
+/** @param {Seance} o @returns {SeanceSansId} copie sans identifiant */
 const sansId = o => { const {id, ...reste} = o; return reste; };
 let syncBase = "", syncWarn = false;   // v36 : texte normal de la ligne d'état (garde le numéro de version quand un avertissement le remplace)
 /** @param {string} kind @param {string} txt */
 function setSync(kind, txt){ const el=$("sync"); el.className = "sync " + kind; $("syncTxt").textContent = txt; }
 async function initStore(){
+  surRefresh(ecritBrouillon);   // v44 : ici et non au chargement du module (dépendance circulaire avec interface.js)
   /** @type {BaseClaude | null} */ let db = null;
   try { if (window.claude && typeof window.claude.use === "function"){ const v = await window.claude.use("db");
     if (v && typeof v === "object" && typeof (/** @type {{collection?: unknown}} */ (v)).collection === "function") db = /** @type {BaseClaude} */ (v); } } catch(e){ db = null; }
@@ -139,10 +140,11 @@ async function initStore(){
     const lu = seancesLues(ls.lire("c50_seances"));   // v42 : séances vérifiées ; un texte cassé est gardé, pas écrasé
     illisibles = lu.abimees;
     store = {kind:"local", sessions: lu.seances};
-    syncBase = window.claude ? "Historique local (cet appareil)" : "Données enregistrées sur cet appareil · v43";
+    syncBase = window.claude ? "Historique local (cet appareil)" : "Données enregistrées sur cet appareil · v44";
     setSync("local", syncBase);
     renderHistory();
   }
+  await reprendBrouillon();
 }
 // v36 : écrit l'historique ; si le navigateur refuse (stockage plein, désactivé, nettoyé), le dit au lieu de répondre « enregistré ».
 // L'avertissement garde le numéro de version de la ligne d'état.
@@ -151,13 +153,15 @@ function persistSessions(){
   if (ls.set("c50_seances", illisibles.length ? [...store.sessions, ...illisibles] : store.sessions)){ if (syncWarn){ syncWarn = false; setSync("local", syncBase); } return true; }   // l'écriture réussit de nouveau : l'avertissement disparaît
   const v = (syncBase.match(/v\d+/) || [""])[0]; syncWarn = true;
   setSync("local", "⚠ Stockage refusé : rien n'est gardé après fermeture, fais une sauvegarde .json" + (v ? " · " + v : "")); return false; }
-async function saveSession(){
-  if (occupe()) return;
-  if (lot && lot.k !== lot.items.length - 1) await lotShow(lot.items.length - 1);   // revue d'un lot : tous les impacts
+/**
+ * Séance en cours telle qu'elle serait enregistrée (v44 : sert aussi au brouillon). null s'il n'y a aucun impact.
+ * @returns {SeanceSansId | null}
+ */
+function seanceCourante(){
   const cal_mm = calMm(), dist = distM(), shots = currentShots();
-  if (!shots.length) return;
-  const calLabel = ($("fCal").selectedOptions[0].textContent ?? "").split(" · ")[0];
-  const doc = {
+  if (!shots.length) return null;
+  const calLabel = ($("fCal").selectedOptions[0]?.textContent ?? "").split(" · ")[0];
+  return {
     v:1, date: $("fDate").value || today(), createdAt: Date.now(),
     arme: $("fArme").value.trim() || "Sans nom", calibre: calLabel, caliberMm: cal_mm, distanceM: dist,
     clickVal: clicVal(), clickUnit: $("fUnit").value, note: $("fNote").value.trim(),
@@ -168,17 +172,31 @@ async function saveSession(){
     shots: shots.map((p,i) => { const h = state.holes[i], x = Math.round(p.x*10)/10, y = Math.round(p.y*10)/10;
       /** @type {CoupSauve} */ const a = h.o != null ? [x, y, h.s||0, h.o] : [x, y, h.s||0]; return a; })
   };
+}
+/**
+ * Range une séance dans l'historique. Lève {code: "stockage"} si le navigateur refuse d'écrire.
+ * @param {SeanceSansId} doc
+ */
+async function rangeSeance(doc){
+  if (store.kind === "db"){
+    const id = doc.date.replace(/-/g,"") + "-" + Math.random().toString(36).slice(2,8);
+    await store.db.collection("seances").doc(id).set(doc);
+  } else {
+    store.sessions.push({...doc, id: "l" + doc.createdAt});
+    if (!persistSessions()){ store.sessions.pop(); throw {code: "stockage"}; }
+    renderHistory();
+  }
+}
+async function saveSession(){
+  if (occupe()) return;
+  if (lot && lot.k !== lot.items.length - 1) await lotShow(lot.items.length - 1);   // revue d'un lot : tous les impacts
+  const cal_mm = calMm(), dist = distM(), doc = seanceCourante();
+  if (!doc) return;
   const msg = $("saveMsg"); msg.className = "msg"; msg.textContent = "Enregistrement…";
   try {
-    if (store.kind === "db"){
-      const id = doc.date.replace(/-/g,"") + "-" + Math.random().toString(36).slice(2,8);
-      await store.db.collection("seances").doc(id).set(doc);
-    } else {
-      store.sessions.push({...doc, id: "l" + doc.createdAt});
-      if (!persistSessions()){ store.sessions.pop(); throw {code: "stockage"}; }
-      renderHistory();
-    }
-    msg.className = "msg ok"; msg.textContent = `Séance enregistrée${curTireur > 0 ? " pour " + tireurs[curTireur].nom : ""} : ${shots.length} impacts, ${computeStats(toPts(doc.shots), cal_mm, dist).total} points.`;
+    await rangeSeance(doc);
+    brouillonSauve(doc);
+    msg.className = "msg ok"; msg.textContent = `Séance enregistrée${curTireur > 0 ? " pour " + tireurs[curTireur].nom : ""} : ${doc.shots.length} impacts, ${computeStats(toPts(doc.shots), cal_mm, dist).total} points.`;
     $("fNote").value = "";
   } catch(e){
     msg.className = "msg err";
@@ -186,6 +204,50 @@ async function saveSession(){
     msg.textContent = code === "stockage" ? "Le navigateur refuse d'écrire : séance non enregistrée. Fais une sauvegarde .json, puis libère de la place." : code === "quota_exceeded" ? "Historique plein : supprime d'anciennes séances puis réessaie." : "Échec de l'enregistrement. Vérifie ta connexion et réessaie.";
   }
 }
+
+// ---------- brouillon de la séance en cours (v44) ----------
+// c50_brouillon : la séance en cours, au format d'une séance enregistrée, réécrite à chaque changement (onglet Analyse, vraie photo).
+// Si Android ferme la page au stand, elle est rangée dans l'historique à l'ouverture suivante. Effacée dès que la séance est
+// enregistrée ou vidée. Les autres clés du stockage ne changent pas.
+const BROUILLON = "c50_brouillon";
+let sigSauvee = "", brouillonBloque = false;   // bloqué : un brouillon non rangé attend, ne pas l'écraser
+/** @type {ReturnType<typeof setTimeout> | undefined} */ let tBrouillon;
+/** @param {SeanceSansId} doc */
+const sigSeance = doc => JSON.stringify([doc.shots, doc.series, doc.tireur ?? ""]);
+const effaceBrouillon = () => { try { localStorage.removeItem(BROUILLON); } catch(e){ /* stockage inaccessible : rien à effacer */ } };
+/** @param {SeanceSansId} doc séance que l'utilisateur vient d'enregistrer */
+function brouillonSauve(doc){ sigSauvee = sigSeance(doc); clearTimeout(tBrouillon); effaceBrouillon(); }
+// Appelé après chaque mise à jour de l'affichage ; l'écriture attend 0,6 s sans changement.
+function ecritBrouillon(){
+  clearTimeout(tBrouillon);
+  if (brouillonBloque) return;
+  tBrouillon = setTimeout(() => {
+    if ($("view-an").hidden || state.sample || !state.img || occupe() || (lot && lot.k !== lot.items.length - 1)) return;
+    const doc = seanceCourante();
+    if (!doc || sigSeance(doc) === sigSauvee){ effaceBrouillon(); return; }
+    ls.set(BROUILLON, doc);
+  }, 600);
+}
+// À l'ouverture : une séance restée en brouillon (page fermée avant « Enregistrer ») est rangée dans l'historique.
+async function reprendBrouillon(){
+  const l = ls.lire(BROUILLON);
+  if (l.etat !== "ok") return;
+  const doc = nettoieSeance(l.v, false), box = $("brouillonBox");
+  if (!doc || !doc.shots.length){ effaceBrouillon(); return; }
+  const {id, ...sans} = doc;
+  try {
+    await rangeSeance(sans); effaceBrouillon();
+    const d = new Date(doc.createdAt || 0), h = String(d.getHours()).padStart(2, "0") + " h " + String(d.getMinutes()).padStart(2, "0");
+    const tot = computeStats(toPts(doc.shots), Number(doc.caliberMm), Number(doc.distanceM)).total;
+    box.innerHTML = `<b>Séance interrompue retrouvée.</b> Celle du ${esc(fmtDate(doc.date))} (dernier changement à ${h}, ${doc.shots.length} impact${doc.shots.length>1?"s":""}, ${tot} points) n'avait pas été enregistrée : elle est maintenant dans l'historique.`
+      + ` <button class="btn ghost" id="brouillonOk">Compris</button>`;
+  } catch(e){
+    brouillonBloque = true;
+    box.innerHTML = `<b>Séance interrompue retrouvée</b>, mais le navigateur refuse de l'écrire dans l'historique. Elle reste gardée de côté : fais une sauvegarde .json et libère de la place. <button class="btn ghost" id="brouillonOk">Compris</button>`;
+  }
+  box.hidden = false;
+}
+$("brouillonBox").addEventListener("click", e => { if (e.target instanceof HTMLElement && e.target.id === "brouillonOk") $("brouillonBox").hidden = true; });
 $("bSave").onclick = saveSession;
 
 // Calibre ou distance absents (null) : comptés comme dans un calcul JavaScript (Number : null → 0, absent → NaN), comme avant la v41.

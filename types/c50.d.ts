@@ -77,9 +77,12 @@ interface PointsCoup {
 }
 
 /** Séance enregistrée (localStorage c50_seances, sauvegardes .json). Champs facultatifs selon la version qui l'a écrite. */
-interface Seance {
+interface Seance extends SeanceSansId {
   /** texte ; un nombre dans une séance très ancienne restaurée avant la v37 */
   id: string | number;
+}
+/** Séance avant son rangement dans l'historique (v44 : séance en cours, brouillon). */
+interface SeanceSansId {
   date: string;
   shots: CoupSauve[];
   series?: number;

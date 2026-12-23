@@ -218,6 +218,84 @@ test("import par lot (contrôle v43) : « Coups » reprend la dernière photo, l
   await contexte.close();
 });
 
+test("barre Stand (v44) : score en bas d'écran, coups en − / +, écran allumé, séance interrompue retrouvée", async () => {
+  const contexte = await navigateur.newContext({ viewport: { width: 360, height: 720 }, isMobile: true, hasTouch: true });
+  // Wake Lock simulé : Chromium sans écran le refuse ; on vérifie que l'appli le demande et le rend
+  await contexte.addInitScript(() => {
+    const w = /** @type {Window & { __verrous?: { demandes: number, actifs: number } }} */ (window);
+    const v = { demandes: 0, actifs: 0 }; w.__verrous = v;
+    Object.defineProperty(navigator, "wakeLock", { value: { request: async () => {
+      v.demandes++; v.actifs++;
+      const t = new EventTarget(); let libre = false;
+      return Object.assign(t, { release: async () => { if (!libre){ libre = true; v.actifs--; t.dispatchEvent(new Event("release")); } } });
+    } } });
+  });
+  const page = await contexte.newPage();
+  /** @type {string[]} */ const erreurs = [];
+  page.on("pageerror", e => erreurs.push(e.message));
+  await page.goto(serveur.url);
+  await appliPrete(page);
+  const barre = () => page.evaluate(() => ({
+    score: (document.getElementById("stScore")?.innerText || "").replace(/\s+/g, " "),
+    doute: document.getElementById("stDoute")?.hidden ? "" : document.getElementById("stDoute")?.textContent,
+    go: document.getElementById("stGo")?.textContent,
+    verrous: /** @type {Window & { __verrous?: { actifs: number } }} */ (window).__verrous?.actifs }));
+  assert.equal((await barre()).go, "Prendre la photo");
+  assert.ok(await page.isVisible("#standBar"));
+  const photo = (/** @type {number} */ i) => path.join(RACINE, "tests", "photos", `2026-11-20_photo${i}.jpg`);
+  const serie = (/** @type {number} */ n) => page.waitForFunction(k => {
+    const e = /** @type {{ curSeries: number, holes: { s?: number }[] } | undefined} */ (window.__c50?.state);
+    return !!e && e.curSeries === k && e.holes.filter(h => (h.s || 0) === k).length >= 5;
+  }, n, { timeout: PRET_MS });
+  await page.fill("#fShots", "5");
+  await page.setInputFiles("#fileCam", photo(1)); await serie(0);
+  await page.setInputFiles("#fileNextCam", photo(2)); await serie(1);
+  // 20/11, série 2 : 47 points, coup 9 à 0,45 mm du cordon 9/10 (mesuré en v43)
+  let b = await barre();
+  assert.match(b.score, /47 série 2 96 \/ 100 au total · entre 96 et 97/);
+  assert.equal(b.doute, "≈ 1 à vérifier");
+  assert.equal(b.go, "Photo série 3");
+  assert.equal(b.verrous, 1);
+  await page.setInputFiles("#fileNextCam", photo(3)); await serie(2);
+  b = await barre();
+  assert.match(b.score, /46 série 3 142 \/ 150 au total · entre 142 et 143/);
+  // − / + : rien ne change tant qu'on touche, puis « Coups » reçoit le nombre ; retour à 5 : mêmes points
+  await page.tap("#stPlus"); await page.tap("#stPlus");
+  assert.equal(await page.textContent("#stNb"), "7");
+  assert.equal(await page.inputValue("#fShots"), "5");
+  await page.waitForFunction(() => /** @type {HTMLInputElement} */ (document.getElementById("fShots")).value === "7");
+  await page.tap("#stMoins"); await page.tap("#stMoins");
+  await page.waitForFunction(() => /** @type {HTMLInputElement} */ (document.getElementById("fShots")).value === "5");
+  await page.waitForTimeout(300);
+  assert.match((await barre()).score, /46 série 3 142 \/ 150/);
+  // onglet Historique : l'écran n'est plus gardé allumé ; retour à l'analyse : il l'est de nouveau
+  await page.tap("#tab-hi"); await page.waitForFunction(() => /** @type {Window & { __verrous?: { actifs: number } }} */ (window).__verrous?.actifs === 0);
+  await page.tap("#tab-an"); await page.waitForFunction(() => /** @type {Window & { __verrous?: { actifs: number } }} */ (window).__verrous?.actifs === 1);
+  // brouillon : la page fermée sans « Enregistrer » retrouve la séance dans l'historique, une seule fois
+  await page.waitForFunction(() => (JSON.parse(localStorage.getItem("c50_brouillon") || "null")?.shots?.length) === 15);
+  await page.reload(); await appliPrete(page);
+  await page.waitForFunction(() => document.getElementById("brouillonBox")?.hidden === false);
+  assert.match(await page.textContent("#brouillonBox") || "", /15 impacts, 142 points/);
+  const seances = () => page.evaluate(() => JSON.parse(localStorage.getItem("c50_seances") || "[]"));
+  let h = await seances();
+  assert.equal(h.length, 1);
+  assert.equal(h[0].shots.length, 15); assert.equal(h[0].series, 3);
+  assert.equal(await page.evaluate(() => localStorage.getItem("c50_brouillon")), null);
+  // une séance enregistrée n'est pas reprise une deuxième fois
+  await page.setInputFiles("#fileCam", photo(1)); await serie(0);
+  await page.waitForFunction(() => !!localStorage.getItem("c50_brouillon"));
+  await page.tap("#stSave");
+  await page.click("#bSave");
+  await page.waitForFunction(() => /enregistrée/.test(document.getElementById("saveMsg")?.textContent || ""));
+  await page.waitForTimeout(900);
+  await page.reload(); await appliPrete(page); await page.waitForTimeout(500);
+  h = await seances();
+  assert.equal(h.length, 2);
+  assert.equal(await page.isHidden("#brouillonBox"), true);
+  assert.deepEqual(erreurs, []);
+  await contexte.close();
+});
+
 test("mise à jour sur réseau lent : jamais la nouvelle page avec d'anciens modules (v39)", async () => {
   // A = l'appli telle quelle ; B = une version suivante simulée dont main.js importe un nom que seul le nouveau commun.js
   // exporte. Si un ancien commun.js du cache se mêle aux nouveaux fichiers, le module ne se charge pas : page blanche.

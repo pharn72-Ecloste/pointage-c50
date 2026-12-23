@@ -182,6 +182,27 @@ table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
 .shots td.pt .jg{color:var(--warn);margin-left:3px}
 .kbd{font-family:var(--mono);font-size:12px;background:var(--surface-2);border:1px solid var(--line);border-radius:4px;padding:0 4px}
 @media (prefers-reduced-motion:no-preference){.btn,.chip,.tab{transition:background .15s,border-color .15s}}
+/* v44 : barre Stand, au pouce, en bas de l'écran du téléphone (onglet Analyse) */
+.stand{display:none}
+.brouillon{margin:0 0 12px;padding:10px 12px;border:1px solid var(--warn);border-radius:var(--r);background:var(--surface);font-size:13px;line-height:1.5}
+@media (max-width:760px){
+  #view-an{padding-bottom:156px}
+  .stand{display:flex;flex-direction:column;gap:6px;position:fixed;left:0;right:0;bottom:0;z-index:20;padding:8px 10px calc(8px + env(safe-area-inset-bottom,0px));background:var(--surface);border-top:1px solid var(--line-2);box-shadow:0 -4px 16px rgba(0,0,0,.12)}
+  #view-an.occupe .stand-act{opacity:.45;pointer-events:none}
+}
+.stand-score{display:flex;gap:8px;align-items:stretch}
+.stand-score button{border:0;background:none;color:var(--ink);font:inherit;padding:0;cursor:pointer;text-align:left}
+.st-ser{flex:1;display:flex;gap:12px;align-items:baseline;min-height:44px;flex-wrap:wrap;row-gap:0}
+.st-ser b{font-family:var(--mono);font-size:22px}
+.st-ser .muted{font-size:12px}
+.stand-score .st-doute{flex:none;align-self:center;min-height:44px;padding:0 12px;border:1px solid var(--warn);border-radius:var(--r);color:var(--warn);font-weight:600}
+.stand-act{display:flex;gap:8px;align-items:center}
+.st-coups{display:flex;align-items:center;border:1px solid var(--line-2);border-radius:var(--r);flex:none}
+.st-coups button{width:42px;height:52px;border:0;background:none;color:var(--ink);font-size:24px;cursor:pointer}
+.st-nb{min-width:38px;text-align:center;font-size:11px;line-height:1.1;color:var(--muted)}
+.st-nb b{display:block;font-family:var(--mono);font-size:20px;color:var(--ink)}
+.st-go{flex:1;display:flex;align-items:center;justify-content:center;height:52px;border-radius:var(--r);background:var(--accent);color:var(--accent-ink);font-weight:600;font-size:15px;cursor:pointer;text-align:center;white-space:nowrap;padding:0 6px}
+.st-save{flex:none;height:52px;padding:0 9px;border:1px solid var(--line-2);border-radius:var(--r);background:var(--surface);color:var(--ink);font:inherit;font-size:13px;cursor:pointer}
 </style>
 
 <div class="wrap">
@@ -197,6 +218,7 @@ table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
 
   <!-- ANALYSE -->
   <section id="view-an">
+    <div class="brouillon" id="brouillonBox" hidden></div>
     <div class="grid">
       <div class="card stagecard">
         <div class="toolbar">
@@ -354,6 +376,22 @@ table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
           <div class="row" style="margin-top:10px"><button class="btn primary" id="bSave">Enregistrer dans l'historique</button></div>
           <div class="msg" id="saveMsg"></div>
         </div>
+      </div>
+    </div>
+    <div class="stand" id="standBar">
+      <div class="stand-score">
+        <button class="st-ser" id="stScore" aria-label="Voir le détail des points"></button>
+        <button class="st-doute" id="stDoute" hidden></button>
+      </div>
+      <div class="stand-act">
+        <div class="st-coups" role="group" aria-label="Coups sur la dernière photo">
+          <button id="stMoins" aria-label="Un coup de moins">−</button>
+          <span class="st-nb"><b id="stNb">–</b>coups</span>
+          <button id="stPlus" aria-label="Un coup de plus">+</button>
+        </div>
+        <label class="st-go" id="stGo" for="fileCam">Prendre la photo</label>
+        <input id="fileNextCam" type="file" accept="image/*" capture="environment" hidden>
+        <button class="st-save" id="stSave">Enregistrer</button>
       </div>
     </div>
   </section>

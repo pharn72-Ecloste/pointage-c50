@@ -481,11 +481,15 @@ function restorePhoto(){
 $("bPrevPhoto").onclick = restorePhoto;
 $("fileCam").onchange = () => { const inp = $("fileCam"); loadFile(inp.files?.[0]); inp.value=""; };
 $("fileGal").onchange = () => { const inp = $("fileGal"); loadFile(inp.files?.[0]); inp.value=""; };
-$("fileNext").onchange = () => { const inp = $("fileNext"), f = inp.files?.[0]; inp.value=""; if (!f || occupe()) return;
+// v44 : « Photo série suivante » de la barre Stand (appareil photo direct) suit le même chemin que le bouton de la barre d'outils
+/** @param {HTMLInputElement} inp */
+const photoSuivante = inp => { const f = inp.files?.[0]; inp.value=""; if (!f || occupe()) return;
   if (lot){ lotStash(); lotEnd(); }    // après la dernière série d'un lot : on reprend le fonctionnement photo par photo
   const snap = snapPhoto(), meme = !!lastFileSig && fileSig(f) === lastFileSig;
   if (!prepareNextSeries()){ loadFile(f); return; }
   photoSnap = snap; nextFromFile = {meme}; loadFile(f, true); };
+$("fileNext").onchange = () => photoSuivante($("fileNext"));
+$("fileNextCam").onchange = () => photoSuivante($("fileNextCam"));
 stage.addEventListener("dragover", e => e.preventDefault());
 stage.addEventListener("drop", e => { e.preventDefault(); loadFile(e.dataTransfer?.files[0]); });
 
@@ -540,6 +544,10 @@ function renderSeries(shots, sers, cal_mm, dist, card, body, msgEl, nSer){
       : d < 0 ? `Baisse de ${fmt(-d,2)} pt/coup entre la 1re et la dernière série : piste fatigue ou concentration.` : `Progression de ${fmt(d,2)} pt/coup de la 1re à la dernière série : l'échauffement compte.`;
   }
 }
+/** @type {(() => void)[]} v44 : fonctions appelées après chaque mise à jour de l'affichage (barre Stand, brouillon) */
+const apresRefresh = [];
+/** @param {() => void} f */
+const surRefresh = f => { apresRefresh.push(f); };
 function refresh(){
   render();
   if (lot && !lot.running && lot.items[lot.k] && !$("lotNav").hidden) lotShowNav();   // v30 : compteur et ⚠ suivent les corrections
@@ -634,6 +642,7 @@ function refresh(){
   if (sel.options.length !== ns){ sel.innerHTML = Array.from({length:ns}, (_,k) => `<option value="${k}">série ${k+1}</option>`).join(""); sel.value = cur !== "" && +cur < ns ? cur : String(state.curSeries); }
   $("bSave").disabled = st.n === 0;
   renderSeries(shots, state.holes.map(h=>h.s||0), cal_mm, dist, $("serCard"), $("serBody"), $("serMsg"), state.sample ? 0 : (state.curSeries||0) + 1);
+  for (const f of apresRefresh) f();
 }
 $("shotBody").addEventListener("click", e => {
   const td = e.target instanceof Element ? e.target.closest("td.pt") : null; if (!(td instanceof HTMLElement)) return;
@@ -675,4 +684,4 @@ $("fArme").addEventListener("input", () => { saveSettings(); markPreset(); });
 $("fCal").addEventListener("change", markPreset);
 /** @type {const} */ (["fMun","fPos"]).forEach(id => $(id).addEventListener("change", saveSettings));
 
-export { currentShots, fit, lot, lotEnd, lotShow, makeSample, occupe, refresh, renderSeries, resize, setImage, stage, toScreen };
+export { currentShots, surRefresh, fit, lot, lotEnd, lotShow, makeSample, occupe, refresh, renderSeries, resize, setImage, stage, toScreen };

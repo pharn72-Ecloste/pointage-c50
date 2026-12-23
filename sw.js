@@ -1,11 +1,11 @@
 // Pointage C50 : fonctionne hors ligne (stand sans réseau).
-const CACHE = "pointage-c50-v43";
+const CACHE = "pointage-c50-v44";
 // v38 : le code est réparti en modules (src/). Chaque fichier doit figurer ici, sinon l'appli ne démarre pas hors ligne
 // (tests/unit/regles.test.js vérifie que la liste est complète).
-const MODULES = ["commun", "score", "calage", "detection", "series", "interface", "donnees", "historique", "longue-vue", "main"]
+const MODULES = ["commun", "score", "calage", "detection", "series", "interface", "donnees", "historique", "longue-vue", "stand", "main"]
   .map(m => `./src/${m}.js`);
 // v39 : la « coquille » = la page et ses modules. Elle se met à jour d'un seul bloc : chaque ouverture en ligne
-// télécharge les 11 fichiers ; s'ils arrivent tous, valides, en moins de 3 s, ils forment la nouvelle coquille ; sinon la
+// télécharge les 12 fichiers ; s'ils arrivent tous, valides, en moins de 3 s, ils forment la nouvelle coquille ; sinon la
 // page et TOUS ses modules viennent de la coquille précédente. En v38, chaque module suivait sa propre règle : un module
 // lent (plus de 3 s) venait de l'ancienne version, mêlé aux nouveaux, et la page restait blanche à cette ouverture.
 const COQUILLE = ["./index.html", ...MODULES];
