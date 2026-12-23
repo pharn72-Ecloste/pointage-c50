@@ -132,7 +132,7 @@ async function initStore(){
     store = {kind:"db", db: base, sessions:[]};
     setSync("ok", "Historique synchronisé");
     base.collection("seances").onSnapshot(snap => {
-      store.sessions = snap.docs.flatMap(d => { if (!d.exists) return []; const o = nettoieSeance(d.data()); return o ? [{...o, id: d.id}] : []; });   // v42 : même vérification qu'un fichier
+      store.sessions = snap.docs.flatMap(d => { if (!d.exists) return []; const o = nettoieSeance(d.data(), false); return o ? [{...o, id: d.id}] : []; });   // v42 : même vérification qu'un fichier
       renderHistory();
     }, err => { setSync("local", "Synchro interrompue"); });
   } else {
@@ -530,7 +530,7 @@ $("fImportT").onchange = async () => {
   const inp = $("fImportT"), f = inp.files?.[0]; inp.value = ""; if (!f) return;
   /** @type {unknown} */ let lu; try { /** @type {unknown} */ const o = JSON.parse(await f.text()); lu = listeSauvegarde(o); } catch(err){ lu = null; }
   const msg = $("restoreMsg"); msg.className = "msg"; msg.textContent = "";
-  const list = Array.isArray(lu) ? lu.map(nettoieSeance).filter(r => r != null) : null;
+  const list = Array.isArray(lu) ? lu.map(x => nettoieSeance(x)).filter(r => r != null) : null;
   if (!list || !list.length){ msg.className = "msg err"; msg.textContent = "Fichier non reconnu : choisis la sauvegarde .json Pointage C50 de ce tireur."; return; }
   const noms = [...new Set(list.flatMap(r => r.tireur ? [r.tireur] : []))];
   pendingImport = list;

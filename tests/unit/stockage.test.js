@@ -73,3 +73,15 @@ test("réglages : textes et nombres gardés, le reste ignoré, textes coupés à
   assert.deepEqual(r, {arme: "P320", dist: 25, click: "0.1", mun: "x".repeat(200)});
   assert.deepEqual(reglagesLus(null), {}); assert.deepEqual(reglagesLus("texte"), {});
 });
+
+test("stockage : aucun texte tronqué, même une note de plusieurs milliers de caractères (contrôle v42)", () => {
+  const s = {...structuredClone(seanceAppli), note: "n".repeat(5000), arme: "a".repeat(300), mun: "m".repeat(250), pos: "p".repeat(201)};
+  assert.deepEqual(seancesLues({etat: "ok", v: [structuredClone(s)]}).seances[0], s);
+});
+
+test("fichier importé : la note est gardée jusqu'à 10 000 caractères, les autres textes à 200", async () => {
+  const { nettoieSeance } = await import("../../src/donnees.js");
+  const r = nettoieSeance({...structuredClone(seanceAppli), note: "n".repeat(5000)});
+  assert.equal(r?.note?.length, 5000);
+  assert.equal(nettoieSeance({...structuredClone(seanceAppli), note: "n".repeat(20000)})?.note?.length, 10000);
+});

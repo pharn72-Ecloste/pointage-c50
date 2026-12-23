@@ -26,11 +26,15 @@ const fini = v => typeof v === "number" && isFinite(v);
 // dans l'historique. Un fichier piégé pouvait glisser du code dans la date ou la distance, affichées telles quelles, ou un
 // nombre de séries démesuré qui figeait la page. Une séance enregistrée par l'appli passe sans changement de valeur.
 const MAX_SERIES = 1000;
+/** Longueur gardée d'un texte importé (v37 : 200 caractères ; v42 : la note, écrite librement, jusqu'à 10 000). */
+const MAX_TEXTE = 200, MAX_NOTE = 10000;
 /**
  * @param {unknown} raw
+ * @param {boolean} [couper] coupe les textes trop longs (fichier importé) ; false pour le stockage du téléphone, déjà écrit par
+ *   l'appli : rien n'y est tronqué (v42)
  * @returns {SeanceVerifiee | null} null si ce n'est pas une séance (pas de coups, date absente ou mal formée)
  */
-function nettoieSeance(raw){
+function nettoieSeance(raw, couper = true){
   if (!raw || typeof raw !== "object") return null;
   const r = /** @type {Record<string, unknown>} */ (raw);
   if (!Array.isArray(r.shots)) return null;
@@ -50,7 +54,8 @@ function nettoieSeance(raw){
   const doc = {...r, date, shots};
   for (const k of ["arme", "mun", "pos", "calibre", "note", "tireur", "clickUnit"]) if (k in doc){
     const v = doc[k];
-    if (typeof v === "string") doc[k] = v.slice(0, 200); else if (fini(v)) doc[k] = String(v); else delete doc[k]; }
+    if (typeof v === "string"){ if (couper) doc[k] = v.slice(0, k === "note" ? MAX_NOTE : MAX_TEXTE); }
+    else if (fini(v)) doc[k] = String(v); else delete doc[k]; }
   for (const k of ["caliberMm", "distanceM", "v0", "vsd", "clickVal", "createdAt", "v"]) if (k in doc && doc[k] !== null && !fini(doc[k])) delete doc[k];
   const maxS = shots.reduce((m, a) => Math.max(m, a[2] + 1), 1);
   const series = doc.series;
@@ -126,7 +131,7 @@ function seancesLues(lecture){
   /** @type {(SeanceVerifiee & {id: string | number})[]} */ const seances = [];
   /** @type {unknown[]} */ const abimees = [];
   tout.forEach((x, i) => {
-    const s = nettoieSeance(x);
+    const s = nettoieSeance(x, false);
     if (!s){ abimees.push(x); return; }
     const id = typeof s.id === "string" || fini(s.id) ? s.id : `x${i}-${fini(s.createdAt) ? s.createdAt : 0}`;
     seances.push({...s, id});

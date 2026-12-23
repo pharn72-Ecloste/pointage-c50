@@ -266,7 +266,7 @@ réécrire la référence pour faire passer un test, c'est perdre le garde-fou.
   de GitHub Pages, ou une autre page du site, remplaçait l'appli hors ligne. Vérifié sur un serveur local avec Chromium, pas sur
   Samsung Internet.
 - Fichiers importés (v37, `nettoieSeance`) : une séance sans date AAAA-MM-JJ est ignorée ; les coups non numériques sont retirés,
-  les textes coupés à 200 caractères, les nombres invalides supprimés, `series` ramené entre le nombre de séries des coups et 1000.
+  les textes coupés à 200 caractères (la note à 10 000 depuis la v42), les nombres invalides supprimés, `series` ramené entre le nombre de séries des coups et 1000.
   Une sauvegarde faite par l'appli passe sans changement (15 séances du 15/11 vérifiées). Tout ce qui s'affiche passe par `esc`.
 - Pendant l'analyse d'un lot (v37), l'onglet Analyse et « Caler la cible » sont verrouillés : seul le cadre du lot reste actif.
 
@@ -280,8 +280,9 @@ réécrire la référence pour faire passer un test, c'est perdre le garde-fou.
   effacée ; les armes d'une sauvegarde importée sont normalisées (`armeLue`). Vérifié sur Chromium, pas sur Samsung Internet.
 
 - Données entrantes (v42, lot 3) : stockage relu champ par champ (voir « Mise en ligne ») ; un tireur mal formé n'efface plus
-  les autres ; un clic écrit en texte (« 0,1 ») dans une sauvegarde est repris. Photos : refusées si ce n'est pas une image, si le
-  fichier est vide ou dépasse 40 Mo ; lecture limitée à 20 s (`avecDelai`). Caméra et micro : 60 s au plus pour s'ouvrir, demande
+  les autres ; un clic écrit en texte (« 0,1 ») dans une sauvegarde est repris. Photos : refusées si le fichier est vide ou dépasse
+  40 Mo ; le type annoncé ne compte pas (une vraie photo peut arriver en « application/octet-stream »), le décodage tranche ;
+  lecture limitée à 20 s (`avecDelai`). Aucun texte du stockage n'est tronqué (`nettoieSeance(x, false)`). Caméra et micro : 60 s au plus pour s'ouvrir, demande
   d'autorisation comprise ; une caméra ouverte trop tard est refermée. Saisies : distance hors de 1 à 3000 m comptée comme vide
   (`distM`), coups annoncés bornés à 500 (`nbCoups`), clic hors de 0 à 100 ignoré (`clicVal`). Vérifié sur Chromium et sur les 7
   sauvegardes réelles de `uploads` (relues à l'identique), pas sur Samsung Internet.

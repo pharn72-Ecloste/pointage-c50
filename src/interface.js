@@ -270,11 +270,11 @@ $("bAutoCal").onclick = () => { pushUndo(); const ok = calibrate(); if (!ok || s
 
 // photo → zone de dessin prête pour l'analyse. Toujours le même résultat pour un même fichier : la revue d'un lot
 // (v29) redécode la photo d'une série au lieu de garder 30 images en mémoire.
-// v42 : fichier vérifié avant décodage (type, taille), décodage limité à 20 s. Une photo de téléphone fait 3 à 15 Mo.
+// v42 : fichier vérifié avant décodage (taille), décodage limité à 20 s. Une photo de téléphone fait 3 à 25 Mo. Le type annoncé
+// ne compte pas : certains téléphones donnent « application/octet-stream » à une vraie photo ; le décodage tranche.
 const MAX_MO = 40, DELAI_DECODAGE = 20000;
 /** Raison de refuser un fichier avant de le décoder, ou null. @param {File} file @returns {string | null} */
 function refusImage(file){
-  if (file.type && !file.type.startsWith("image/")) return `« ${file.name} » n'est pas une photo.`;
   if (!file.size) return `« ${file.name} » est vide.`;
   if (file.size > MAX_MO * 1e6) return `« ${file.name} » est trop lourd (${Math.round(file.size / 1e6)} Mo, ${MAX_MO} Mo au plus).`;
   return null;

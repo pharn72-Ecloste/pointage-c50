@@ -167,6 +167,23 @@ test("stockage abîmé (v42) : texte cassé gardé, signalé, réécrit tel quel
   await contexte.close();
 });
 
+test("photo annoncée application/octet-stream : ouverte, le décodage tranche (contrôle v42)", async () => {
+  const { contexte, page, erreurs } = await ouvrir();
+  /** Image affichée et drapeau « exemple » de l'état de l'appli. */
+  const image = () => /** @type {{ img?: unknown, sample?: boolean }} */ (window.__c50?.state ?? {});
+  await page.evaluate(`window.__avant = (${image})().img`);
+  await page.setInputFiles("#fileGal", { name: "IMG_0001.jpg", mimeType: "application/octet-stream",
+    buffer: fs.readFileSync(path.join(RACINE, "tests/photos/2026-10-04_serie2.jpg")) });
+  await page.waitForFunction(`(${image})().img !== window.__avant && !(${image})().sample`, null, { timeout: PRET_MS });
+  assert.doesNotMatch(await page.textContent("#hint") || "", /non chargée/);
+  // un fichier qui n'est pas une image est refusé par le décodage, avec son nom
+  await page.setInputFiles("#fileGal", { name: "notes.txt", mimeType: "text/plain", buffer: Buffer.from("pas une image") });
+  await page.waitForFunction(() => /non chargée/.test(document.getElementById("hint")?.textContent || ""), null, { timeout: PRET_MS });
+  assert.match(await page.textContent("#hint") || "", /notes\.txt/);
+  assert.deepEqual(erreurs, []);
+  await contexte.close();
+});
+
 /** Copie les fichiers servis de l'appli (page, service worker, modules, icônes) dans un dossier neuf. @param {string} dest */
 function copieAppli(dest) {
   fs.mkdirSync(path.join(dest, "src"), { recursive: true });
