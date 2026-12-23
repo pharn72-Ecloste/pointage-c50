@@ -21,6 +21,7 @@ interface ElementsC50 {
   "bNext": HTMLElementTagNameMap["label"];
   "bPick": HTMLElementTagNameMap["button"];
   "bPrevPhoto": HTMLElementTagNameMap["button"];
+  "brouillonBox": HTMLElementTagNameMap["div"];
   "bSave": HTMLElementTagNameMap["button"];
   "bTirNo": HTMLElementTagNameMap["button"];
   "bTirOk": HTMLElementTagNameMap["button"];
@@ -50,6 +51,7 @@ interface ElementsC50 {
   "fileGal": HTMLElementTagNameMap["input"];
   "fileLot": HTMLElementTagNameMap["input"];
   "fileNext": HTMLElementTagNameMap["input"];
+  "fileNextCam": HTMLElementTagNameMap["input"];
   "fImpNom": HTMLElementTagNameMap["input"];
   "fImportT": HTMLElementTagNameMap["input"];
   "flyBox": HTMLElementTagNameMap["div"];
@@ -118,7 +120,15 @@ interface ElementsC50 {
   "sOf": HTMLElementTagNameMap["div"];
   "sRange": HTMLElementTagNameMap["div"];
   "stage": HTMLElementTagNameMap["div"];
+  "standBar": HTMLElementTagNameMap["div"];
+  "stDoute": HTMLElementTagNameMap["button"];
+  "stGo": HTMLElementTagNameMap["label"];
+  "stMoins": HTMLElementTagNameMap["button"];
+  "stNb": HTMLElementTagNameMap["b"];
   "sTot": HTMLElementTagNameMap["div"];
+  "stPlus": HTMLElementTagNameMap["button"];
+  "stSave": HTMLElementTagNameMap["button"];
+  "stScore": HTMLElementTagNameMap["button"];
   "sX": HTMLElementTagNameMap["strong"];
   "sync": HTMLElementTagNameMap["div"];
   "syncTxt": HTMLElementTagNameMap["span"];

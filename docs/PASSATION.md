@@ -645,6 +645,28 @@ Demandé par l'utilisateur après la maquette du mode « Stand » (deux versions
   de valeur, le vrai score sortirait de la fourchette : c'est la limite écrite dans l'appli.
 - Aucun changement de détection : banc identique.
 
+## v44 (23/12/2026) : barre Stand
+
+Deuxième moitié du choix de l'utilisateur (« v43 score, puis v44 mode Stand »), d'après la maquette cliquable du 23/12.
+- `src/stand.js` (nouveau module, ajouté à `MODULES` de `sw.js`) : barre fixe en bas de l'écran (≤ 760 px). Ligne 1 : points de
+  la série en cours, total sur le maximum, « entre … et … », coups non localisés ou en trop, bouton « ≈ N à vérifier » (fait
+  défiler jusqu'au cadre de la v43). Ligne 2 : − / + sur « Coups », « Photo série N » (`fileNextCam`, `capture="environment"` :
+  appareil photo direct), « Enregistrer » (fait défiler jusqu'au cadre d'enregistrement). Rien de neuf n'est calculé : la barre
+  relit `fShots`, `fourchette` et `scoreShot` après chaque `refresh` (`surRefresh` dans `interface.js`).
+- − / + : le chiffre change aussitôt, « Coups » ne reçoit la valeur qu'après 0,7 s sans toucher (une détection par série de
+  touchers, pas une par toucher). Un nombre en attente est appliqué avant la photo suivante.
+- Après une photo prise depuis la barre, la cible est remise à l'écran.
+- Écran allumé : `navigator.wakeLock.request("screen")` tant qu'une vraie photo est dans l'onglet Analyse et la page visible ;
+  rendu dans les autres onglets, redemandé au retour. Refus silencieux (le téléphone garde son réglage).
+- Brouillon (`c50_brouillon`, point M5 de l'audit du 22/12) : `seanceCourante()` (sortie de `saveSession`) écrite 0,6 s après
+  chaque changement ; à l'ouverture, `reprendBrouillon` la range dans l'historique par `rangeSeance` (même chemin
+  qu'« Enregistrer ») et l'affiche dans un cadre. Pas d'écriture pendant un lot ni en revue d'une série ancienne, ni en
+  Longue-Vue. Si le rangement échoue (stockage refusé), le brouillon n'est plus réécrit jusqu'à la fermeture, pour ne pas le perdre.
+- Mesuré à 360 × 720 (Chromium, 20/11) : série 2 « 47 · 96 / 100 · entre 96 et 97 · ≈ 1 à vérifier », série 3 « 46 · 142 / 150 ·
+  entre 142 et 143 », comme la carte Points. Test d'intégration : barre, − / +, Wake Lock simulé (pris, rendu dans l'Historique,
+  repris), page rechargée sans enregistrer → 1 séance de 15 coups rangée, 0 en double après « Enregistrer ».
+- Aucun changement de détection ni du format des séances : banc identique.
+
 ## Pistes d'évolution
 
 L'utilisateur a dit avoir des idées d'évolution sans les avoir encore détaillées : demande-les lui avant de

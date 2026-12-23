@@ -7,6 +7,7 @@ import { prepareNextSeries, setInk } from "./detection.js";
 import { changeArea, colorDiff, colorRaster, diffMap, texGrad, texPoints, texShift } from "./series.js";
 import { currentShots, fit, makeSample, resize, setImage, stage, toScreen } from "./interface.js";
 import { initStore, loadSettings, renderHistory, today } from "./historique.js";
+import { ecranVerrouille } from "./stand.js";
 import { lvCadrageHtml, lvCrop, lvFindOculaire, lvFrame, lvGray4, lvQualite, lvSetRef, lvShift, lvSon, lvSonEstCoup, lvSonNiveau, lvStack, lvStackN } from "./longue-vue.js";
 
 loadSettings();
@@ -16,6 +17,6 @@ $("hMetric").value = typeof metrique === "string" ? metrique : "sdr";   // v40 :
 let lastW = 0;
 new ResizeObserver(() => { if ($("view-an").hidden) return; const w = Math.round(stage.getBoundingClientRect().width); resize(); if (state.img && w !== lastW){ lastW = w; fit(); } }).observe(stage);
 setImage(makeSample(), true);
-window.__c50 = {diffMap, changeArea, imgToMm, texGrad, texPoints, texShift, setInk, lvFrame: (/** @type {HTMLCanvasElement} */ c) => lvFrame(c), lvSetRef, lvFindOculaire, lvCrop, lvQualite, lvCadrageHtml, lvStack, lvShift, lvGray4, lvStackN: () => lvStackN, lvSonNiveau, lvSonEstCoup, lvSonInfo: () => lvSon && {n: lvSon.n, fond: lvSon.fond}, colorDiff, colorRaster, state, getCal, currentShots, computeStats, makeSample, setImage, prepareNextSeries, refineCalib, mmToImg, toScreen};
+window.__c50 = {ecranVerrouille, diffMap, changeArea, imgToMm, texGrad, texPoints, texShift, setInk, lvFrame: (/** @type {HTMLCanvasElement} */ c) => lvFrame(c), lvSetRef, lvFindOculaire, lvCrop, lvQualite, lvCadrageHtml, lvStack, lvShift, lvGray4, lvStackN: () => lvStackN, lvSonNiveau, lvSonEstCoup, lvSonInfo: () => lvSon && {n: lvSon.n, fond: lvSon.fond}, colorDiff, colorRaster, state, getCal, currentShots, computeStats, makeSample, setImage, prepareNextSeries, refineCalib, mmToImg, toScreen};
 renderHistory();
 initStore();

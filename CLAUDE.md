@@ -27,8 +27,8 @@ pas à pas, sans jargon, et propose toujours le chemin le plus simple.
 | Fichier | Rôle |
 |---|---|
 | `index.html` | HTML et CSS de l'application ; charge le JavaScript par `<script type="module" src="src/main.js">`. |
-| `src/*.js` | Depuis la v38, le JavaScript en modules natifs, sans compilation : `commun` (constantes, `$`, `state`, `ls`), `score` (points, statistiques), `calage`, `detection`, `series` (recalage entre photos, contrôle par la photo précédente), `interface` (dessin, saisie, import par lot), `donnees` (`esc`, `nettoieSeance`, testables sous Node), `historique` (tireurs, réglages, stockage, historique, export, import), `longue-vue`, `main` (démarrage, `window.__c50` pour les tests). Un module ne peut pas réaffecter la variable d'un autre : passer par une fonction (`setInk`, `setLvColLast`). |
-| `sw.js` | Service worker : cache pour le fonctionnement hors ligne. Depuis la v39, la page et ses modules forment une « coquille » mise à jour d'un seul bloc : à chaque ouverture en ligne, les 11 fichiers sont téléchargés ; s'ils arrivent tous en moins de 3 s, ils remplacent la coquille, sinon la page et tous ses modules viennent de la précédente. **Tout nouveau module doit être ajouté à `MODULES`** (vérifié par `tests/unit/regles.test.js` et par le test hors ligne). |
+| `src/*.js` | Depuis la v38, le JavaScript en modules natifs, sans compilation : `commun` (constantes, `$`, `state`, `ls`), `score` (points, statistiques), `calage`, `detection`, `series` (recalage entre photos, contrôle par la photo précédente), `interface` (dessin, saisie, import par lot), `donnees` (`esc`, `nettoieSeance`, testables sous Node), `historique` (tireurs, réglages, stockage, historique, export, import), `longue-vue`, `stand` (v44 : barre au pouce en bas de l'écran du téléphone, écran gardé allumé), `main` (démarrage, `window.__c50` pour les tests). Un module ne peut pas réaffecter la variable d'un autre : passer par une fonction (`setInk`, `setLvColLast`). |
+| `sw.js` | Service worker : cache pour le fonctionnement hors ligne. Depuis la v39, la page et ses modules forment une « coquille » mise à jour d'un seul bloc : à chaque ouverture en ligne, les 12 fichiers sont téléchargés (11 avant la v44) ; s'ils arrivent tous en moins de 3 s, ils remplacent la coquille, sinon la page et tous ses modules viennent de la précédente. **Tout nouveau module doit être ajouté à `MODULES`** (vérifié par `tests/unit/regles.test.js` et par le test hors ligne). |
 | `manifest.webmanifest`, `icon-*.png`, `apple-touch-icon.png` | Installation comme appli (PWA). |
 | `tests/detection.test.cjs` | Test de non-régression de la détection (`npm run banc`). Depuis la v38, l'appli est servie en http par `tests/serveur.cjs` : les modules ne se chargent pas en `file://`. |
 | `tests/unit/*.test.js` | Tests unitaires `node:test` (score et règle du cordon, calage et perspective, vérification des séances importées, règles du dépôt). |
@@ -51,8 +51,8 @@ puis propose la fusion.
 
 À chaque livraison :
 
-1. Incrémente le numéro de version affiché sous le titre : cherche `· v43` dans `src/historique.js`.
-2. Incrémente le nom du cache dans `sw.js` (`pointage-c50-v43`). Un test vérifie que les deux numéros sont égaux.
+1. Incrémente le numéro de version affiché sous le titre : cherche `· v44` dans `src/historique.js`.
+2. Incrémente le nom du cache dans `sw.js` (`pointage-c50-v44`). Un test vérifie que les deux numéros sont égaux.
 3. Dis à l'utilisateur quel numéro il doit lire sur son téléphone pour confirmer la mise à jour.
 
 Les séances sont stockées dans le `localStorage` du téléphone (`c50_seances`, `c50_settings`,
@@ -63,6 +63,9 @@ par `src/donnees.js` (`seancesLues`, `tireursLus`, `reglagesLus`, testés sous N
 entrée illisible (ou un texte JSON cassé) est mise de côté dans `illisibles`, réécrite telle quelle en fin de `c50_seances`, signalée
 dans l'historique et sauvée dans le champ `abimees` de la sauvegarde `.json` (« Restaurer » la reprend). Une séance contient
 `shots: [[x, y, série, pointsCorrigés?], …]` en millimètres, origine au centre, y vers le haut.
+Depuis la v44, `c50_brouillon` garde la séance en cours au format d'une séance (réécrite 0,6 s après chaque changement, onglet
+Analyse et vraie photo seulement) : si la page a été fermée sans « Enregistrer », elle est rangée dans l'historique à l'ouverture
+suivante et un cadre le dit. Elle est effacée dès que la séance est enregistrée ou vidée.
 Depuis la v15, une séance peut porter `tireur` : le nom d'un autre tireur. Les séances du propriétaire du
 téléphone (le premier de `c50_tireurs`) n'ont **pas** ce champ, celles d'avant la v15 non plus : elles suivent son
 nom même s'il le renomme. « Restaurer » reprend ses propres séances ; « Importer un tireur » range la sauvegarde
@@ -298,6 +301,14 @@ réécrire la référence pour faire passer un test, c'est perdre le garde-fou.
   Si le navigateur arrête le service worker entre la page et ses modules, ceux-ci viennent de la coquille courante (la même,
   sauf mise à jour arrivée dans cet intervalle). Le passage v38 → v39 suit encore la règle de la v38 : seuls `sw.js` et le
   numéro de version changent, un mélange à cette ouverture-là est sans effet. Vérifié dans Chromium, pas sur Samsung Internet.
+
+- Barre Stand (v44, écrans de 760 px de large au plus) : score de la série, total et fourchette, « ≈ N à vérifier », coups de la
+  dernière photo en − / + (appliqués 0,7 s après le dernier toucher, comme une saisie dans « Coups » : la détection de la photo
+  affichée est relancée), « Photo série N » (appareil photo direct, même chemin que « + Photo série suivante »), « Enregistrer »
+  (fait défiler jusqu'au cadre, n'enregistre pas seul). Écran gardé allumé (Wake Lock) tant qu'une vraie photo est dans l'onglet
+  Analyse. Brouillon `c50_brouillon` (voir « Mise en ligne ») : une séance enregistrée puis modifiée redevient brouillon, et
+  serait rangée une deuxième fois (dans sa version modifiée) si la page était fermée sans nouvel enregistrement. Vérifié dans
+  Chromium à 360 px, Wake Lock simulé ; pas sur Samsung Internet (Wake Lock y existe depuis la version 14, selon caniuse et MDN).
 
 ## À ne jamais faire
 
