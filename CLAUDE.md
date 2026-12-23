@@ -28,11 +28,11 @@ pas à pas, sans jargon, et propose toujours le chemin le plus simple.
 |---|---|
 | `index.html` | HTML et CSS de l'application ; charge le JavaScript par `<script type="module" src="src/main.js">`. |
 | `src/*.js` | Depuis la v38, le JavaScript en modules natifs, sans compilation : `commun` (constantes, `$`, `state`, `ls`), `score` (points, statistiques), `calage`, `detection`, `series` (recalage entre photos, contrôle par la photo précédente), `interface` (dessin, saisie, import par lot), `donnees` (`esc`, `nettoieSeance`, testables sous Node), `historique` (tireurs, réglages, stockage, historique, export, import), `longue-vue`, `main` (démarrage, `window.__c50` pour les tests). Un module ne peut pas réaffecter la variable d'un autre : passer par une fonction (`setInk`, `setLvColLast`). |
-| `sw.js` | Service worker : cache pour le fonctionnement hors ligne. La page et les modules viennent du réseau d'abord (3 s au plus), puis du cache. **Tout nouveau module doit être ajouté à `MODULES`** (vérifié par `tests/unit/regles.test.js`). |
+| `sw.js` | Service worker : cache pour le fonctionnement hors ligne. Depuis la v39, la page et ses modules forment une « coquille » mise à jour d'un seul bloc : à chaque ouverture en ligne, les 11 fichiers sont téléchargés ; s'ils arrivent tous en moins de 3 s, ils remplacent la coquille, sinon la page et tous ses modules viennent de la précédente. **Tout nouveau module doit être ajouté à `MODULES`** (vérifié par `tests/unit/regles.test.js` et par le test hors ligne). |
 | `manifest.webmanifest`, `icon-*.png`, `apple-touch-icon.png` | Installation comme appli (PWA). |
 | `tests/detection.test.cjs` | Test de non-régression de la détection (`npm run banc`). Depuis la v38, l'appli est servie en http par `tests/serveur.cjs` : les modules ne se chargent pas en `file://`. |
 | `tests/unit/*.test.js` | Tests unitaires `node:test` (score et règle du cordon, calage et perspective, vérification des séances importées, règles du dépôt). |
-| `tests/integration.test.cjs` | Tests dans Chromium : démarrage, hors ligne complet, page d'erreur 503, fichier piégé, restauration à l'identique. |
+| `tests/integration.test.cjs` | Tests dans Chromium : démarrage, hors ligne complet, page d'erreur 503, fichier piégé, restauration à l'identique, mise à jour sur réseau lent (v39 : jamais la nouvelle page avec d'anciens modules). |
 | `tsconfig.json` | Vérification des types (TypeScript sur le JavaScript, sans compilation) des fichiers marqués `// @ts-check`, en mode strict. Aucun `any`, `@ts-ignore` ni `@ts-nocheck`. |
 | `tests/photos/` | Séances réelles : 02/10/2026 (9 mm, 10 m, 3 photos), 04/10/2026 (9 mm, 25 m, 2 photos, plus deux recadrages pour le calage), DDM4 .300 BLK (25 m, 3 photos de 5 coups ; la série 1 porte les annotations au pied à coulisse de l'utilisateur), 11/10/2026 (9 mm, 25 m, 5 photos : 10 + 5 + 5 + 5 + 5 coups), 23/10/2026 (P320 X-Carry, 9 mm, 15 m, fond bleu, 6 photos de 5 coups), 01/11/2026 (9 mm, 25 m, photos prises à l'oculaire d'une longue-vue, cible à 10 noir, 5 photos d'un coup), 06/11/2026 (9 mm, 25 m, images de la caméra en mode Longue-Vue ramenées à 2600 px, cible à 10 blanc, 30 photos d'un coup), 15/11/2026 (9 mm, 25 m, photos à travers la longue-vue ramenées à 2600 px, cible à 10 blanc, fond clair derrière la cible, 9 photos pour 15 coups), 20/11/2026 (P320 X-Carry, 9 mm, 15 m, fond bleu, 3 photos de 5 coups), 11/12/2026 (P320 X-Five, 9 mm, 15 m, fond bleu foncé, 3 photos : 5 + 4 + 11 coups), 13/12/2026 (P320 X-Carry, 9 mm, 15 m, une seule photo après 15 coups, grande déchirure dans le 10). |
 | `tests/direct-simule.cjs` | Direct Longue-Vue simulé sur une séance (images bruitées, caméra automatique ou figée), hors de `npm test`. |
@@ -50,8 +50,8 @@ puis propose la fusion.
 
 À chaque livraison :
 
-1. Incrémente le numéro de version affiché sous le titre : cherche `· v38` dans `src/historique.js`.
-2. Incrémente le nom du cache dans `sw.js` (`pointage-c50-v38`). Un test vérifie que les deux numéros sont égaux.
+1. Incrémente le numéro de version affiché sous le titre : cherche `· v39` dans `src/historique.js`.
+2. Incrémente le nom du cache dans `sw.js` (`pointage-c50-v39`). Un test vérifie que les deux numéros sont égaux.
 3. Dis à l'utilisateur quel numéro il doit lire sur son téléphone pour confirmer la mise à jour.
 
 Les séances sont stockées dans le `localStorage` du téléphone (`c50_seances`, `c50_settings`,
@@ -270,6 +270,12 @@ réécrire la référence pour faire passer un test, c'est perdre le garde-fou.
   d'exécution du chargement change entre modules (dépendances croisées) : aucune erreur constatée dans Chromium, et aucun
   élément de la page ne reçoit le même événement depuis deux modules. Vérifié sur Chromium seulement, pas sur Samsung Internet.
   Les modules de l'appli ne sont pas encore typés (`// @ts-check` absent) : c'est le lot 2 du plan de modernisation.
+
+- Coquille du service worker (v39) : une ouverture en ligne retélécharge la page et les 10 modules (environ 270 Ko, sans
+  réécriture sur le téléphone s'ils n'ont pas changé). Une mise à jour arrivée en plus de 3 s ne sert qu'à l'ouverture suivante.
+  Si le navigateur arrête le service worker entre la page et ses modules, ceux-ci viennent de la coquille courante (la même,
+  sauf mise à jour arrivée dans cet intervalle). Le passage v38 → v39 suit encore la règle de la v38 : seuls `sw.js` et le
+  numéro de version changent, un mélange à cette ouverture-là est sans effet. Vérifié dans Chromium, pas sur Samsung Internet.
 
 ## À ne jamais faire
 

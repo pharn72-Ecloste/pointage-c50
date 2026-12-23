@@ -105,7 +105,7 @@ async function initStore(){
     }, err => { setSync("local", "Synchro interrompue"); });
   } else {
     store = {kind:"local", sessions: ls.get("c50_seances", [])};
-    syncBase = window.claude ? "Historique local (cet appareil)" : "Données enregistrées sur cet appareil · v38";
+    syncBase = window.claude ? "Historique local (cet appareil)" : "Données enregistrées sur cet appareil · v39";
     setSync("local", syncBase);
     renderHistory();
   }
