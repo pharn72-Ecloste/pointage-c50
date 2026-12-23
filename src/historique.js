@@ -1,5 +1,5 @@
 // Pointage C50 : module « historique ». Code sorti tel quel de index.html en v38 (modules natifs, sans compilation).
-import { $, MOA_PER_MRAD, R_BLACK, R_X, ZONE_W, calMm, fmt, ls, sgn, state } from "./commun.js";
+import { $, $dyn, MOA_PER_MRAD, R_BLACK, R_X, ZONE_W, calMm, fmt, ls, sgn, state } from "./commun.js";
 import { analyzeFliers, computeStats, sigmaCI, toPts } from "./score.js";
 import { serColor } from "./detection.js";
 import { currentShots, lot, lotShow, occupe, refresh, renderSeries } from "./interface.js";
@@ -105,7 +105,7 @@ async function initStore(){
     }, err => { setSync("local", "Synchro interrompue"); });
   } else {
     store = {kind:"local", sessions: ls.get("c50_seances", [])};
-    syncBase = window.claude ? "Historique local (cet appareil)" : "Données enregistrées sur cet appareil · v39";
+    syncBase = window.claude ? "Historique local (cet appareil)" : "Données enregistrées sur cet appareil · v40";
     setSync("local", syncBase);
     renderHistory();
   }
@@ -352,22 +352,22 @@ function renderDetail(){
   renderSeries(toPts(s.shots), s.shots.map(p=>p[2]||0), s.caliberMm, s.distanceM, $("dSer"), $("dSerBody"), $("dSerMsg"), s.series);
   // munition, position, chronographe et note restent modifiables après l'enregistrement : une faute de saisie ne
   // demande pas de refaire la détection. Calibre, distance et impacts ne changent pas (ils fixent points et MOA).
-  if ($("bInfo")) $("bInfo").onclick = () => { editInfo = true; confirmDel = false; renderDetail(); };
-  if ($("bInfoNo")) $("bInfoNo").onclick = () => { editInfo = false; renderDetail(); };
-  if ($("bInfoOk")) $("bInfoOk").onclick = async () => {
+  if ($dyn("bInfo")) $dyn("bInfo").onclick = () => { editInfo = true; confirmDel = false; renderDetail(); };
+  if ($dyn("bInfoNo")) $dyn("bInfoNo").onclick = () => { editInfo = false; renderDetail(); };
+  if ($dyn("bInfoOk")) $dyn("bInfoOk").onclick = async () => {
     const upd = {mun: $("eMun").value.trim(), pos: $("ePos").value, v0: +$("eV0").value || null, vsd: +$("eVsd").value || null, note: $("eNote").value.trim()};
     const tir = $("eTir").value, own = tir === ownerName();            // séance du propriétaire : pas de champ tireur
     try {
       if (store.kind === "db"){ const doc = {...s, ...upd}; delete doc.id; if (own) delete doc.tireur; else doc.tireur = tir; await store.db.collection("seances").doc(s.id).set(doc); }
       else { Object.assign(s, upd); if (own) delete s.tireur; else s.tireur = tir; persistSessions(); }
       editInfo = false; renderHistory();
-    } catch(e){ const m = $("infoMsg"); if (m){ m.className = "msg err full"; m.textContent = "Échec de l'enregistrement des modifications. Réessaie."; } }
+    } catch(e){ const m = $dyn("infoMsg"); if (m){ m.className = "msg err full"; m.textContent = "Échec de l'enregistrement des modifications. Réessaie."; } }
   };
   // Supprimer une série (v28) : ses impacts partent, les séries suivantes reculent d'un numéro. Le format ne change pas
   // (shots [x, y, série, points?], series = nombre de séries). Sert surtout à retirer une série vide ou en double.
-  if ($("bSerDel")) $("bSerDel").onclick = () => { delSerie = +$("dSerSel").value; confirmDel = false; renderDetail(); };
-  if ($("bSerNo")) $("bSerNo").onclick = () => { delSerie = null; renderDetail(); };
-  if ($("bSerYes")) $("bSerYes").onclick = async () => {
+  if ($dyn("bSerDel")) $dyn("bSerDel").onclick = () => { delSerie = +$("dSerSel").value; confirmDel = false; renderDetail(); };
+  if ($dyn("bSerNo")) $dyn("bSerNo").onclick = () => { delSerie = null; renderDetail(); };
+  if ($dyn("bSerYes")) $dyn("bSerYes").onclick = async () => {
     const k = delSerie, shots = s.shots.filter(p => (p[2]||0) !== k).map(p => { const q = p.slice(); if ((q[2]||0) > k) q[2]--; return q; });
     const upd = {shots, series: Math.max(1, (s.series||1) - 1)};
     if (!shots.length){ delSerie = null; renderDetail(); const m = $("dSerDelMsg"); m.className = "msg err"; m.textContent = "C'est la seule série avec des impacts : supprime plutôt la séance."; return; }
@@ -375,11 +375,11 @@ function renderDetail(){
       if (store.kind === "db"){ const doc = {...s, ...upd}; delete doc.id; await store.db.collection("seances").doc(s.id).set(doc); }
       else { Object.assign(s, upd); persistSessions(); }
       delSerie = null; renderHistory();
-    } catch(e){ delSerie = null; renderDetail(); const m = $("dSerDelMsg"); if (m){ m.className = "msg err"; m.textContent = "Échec de la suppression. Réessaie."; } }
+    } catch(e){ delSerie = null; renderDetail(); const m = $dyn("dSerDelMsg"); if (m){ m.className = "msg err"; m.textContent = "Échec de la suppression. Réessaie."; } }
   };
-  if ($("bDel")) $("bDel").onclick = () => { confirmDel = true; delSerie = null; renderDetail(); };
-  if ($("bDelNo")) $("bDelNo").onclick = () => { confirmDel = false; renderDetail(); };
-  if ($("bDelYes")) $("bDelYes").onclick = async () => {
+  if ($dyn("bDel")) $dyn("bDel").onclick = () => { confirmDel = true; delSerie = null; renderDetail(); };
+  if ($dyn("bDelNo")) $dyn("bDelNo").onclick = () => { confirmDel = false; renderDetail(); };
+  if ($dyn("bDelYes")) $dyn("bDelYes").onclick = async () => {
     try {
       if (store.kind === "db") await store.db.doc("seances/" + s.id).delete();
       else { store.sessions = store.sessions.filter(x=>x.id!==s.id); persistSessions(); }

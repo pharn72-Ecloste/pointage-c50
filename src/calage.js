@@ -1,8 +1,10 @@
+// @ts-check
 // Pointage C50 : module « calage ». Code sorti tel quel de index.html en v38 (modules natifs, sans compilation).
 import { R_BLACK, state } from "./commun.js";
 
 // ---------- calibration ----------
 // handles = {t,r,b,l} en px image, posés sur le bord du visuel noir (Ø200 mm)
+/** @returns {Calage | null} null sans poignées ou si elles sont alignées */
 function getCal(){
   const h = state.handles; if (!h) return null;
   const cx = (h.t.x+h.r.x+h.b.x+h.l.x)/4, cy = (h.t.y+h.r.y+h.b.y+h.l.y)/4;
@@ -17,19 +19,26 @@ function getCal(){
   const c0x = cx + (a*w[0] + b*w[1])*k2, c0y = cy + (c*w[0] + d*w[1])*k2;
   return {cx:c0x, cy:c0y, chx:cx, chy:cy, w, M:[a,b,c,d], Mi:[d/det, -b/det, -c/det, a/det], pxmm: Math.sqrt(Math.abs(det))};
 }
+/** @param {Calage} cal @param {number} x @param {number} y px @returns {[number, number]} mm, y vers le bas */
 function imgToU(cal, x, y){ const dx=x-cal.cx, dy=y-cal.cy, m=cal.Mi, qx=m[0]*dx+m[1]*dy, qy=m[2]*dx+m[3]*dy, f=1/(1 - cal.w[0]*qx - cal.w[1]*qy); return [qx*f, qy*f]; }
+/** @param {Calage} cal @param {number} x @param {number} y px @returns {Coup} mm, y vers le haut */
 function imgToMm(cal, x, y){ const u = imgToU(cal, x, y); return {x:u[0], y:-u[1]}; }
+/** @param {Calage} cal @param {number} x @param {number} y mm, y vers le haut @returns {Point} px */
 function mmToImg(cal, x, y){ const m=cal.M, yd=-y, f=1/(1 + cal.w[0]*x + cal.w[1]*yd); return {x: cal.cx + (m[0]*x + m[1]*yd)*f, y: cal.cy + (m[2]*x + m[3]*yd)*f}; }
+/** @param {number} cx @param {number} cy centre, px @param {Matrice2 | number[]} M [a,b,c,d] px/mm @returns {Poignees} */
 function handlesFrom(cx, cy, M){ // M = [a,b,c,d] px/mm
+  /** @param {number} ux @param {number} uy @returns {Point} */
   const p = (ux,uy) => ({x: cx + M[0]*ux + M[1]*uy, y: cy + M[2]*ux + M[3]*uy});
   return {t:p(0,-R_BLACK), r:p(R_BLACK,0), b:p(0,R_BLACK), l:p(-R_BLACK,0)};
 }
 
+/** @param {CanvasRenderingContext2D} ctx @param {number} W @param {number} H @returns {Uint8Array} niveaux de gris */
 function grayOf(ctx, W, H){
   const d = ctx.getImageData(0,0,W,H).data, g = new Uint8Array(W*H);
   for (let i=0,j=0;i<g.length;i++,j+=4) g[i] = (d[j]*77 + d[j+1]*150 + d[j+2]*29) >> 8;
   return g;
 }
+/** Seuil d'Otsu. @param {Uint8Array} g @returns {number} */
 function otsu(g){
   const h = new Float64Array(256); for (const v of g) h[v]++;
   let sum=0; for (let i=0;i<256;i++) sum += i*h[i];
@@ -38,11 +47,19 @@ function otsu(g){
     const mB = sB/wB, mF = (sum-sB)/wF, v = wB*wF*(mB-mF)**2; if (v>best){best=v;t=i;} }
   return t;
 }
+/** @typedef {{id: number, area: number, minx: number, maxx: number, miny: number, maxy: number, touch: boolean, px: number[]}} Composante */
+/**
+ * Composantes connexes (4-voisinage) d'un masque.
+ * @param {ArrayLike<number>} mask @param {number} W @param {number} H
+ * @returns {{lab: Int32Array, comps: Composante[]}}
+ */
 function components(mask, W, H){
-  const lab = new Int32Array(W*H), comps=[], st = new Int32Array(W*H); let n=0;
+  /** @type {Composante[]} */ const comps = [];
+  const lab = new Int32Array(W*H), st = new Int32Array(W*H); let n=0;
   for (let i=0;i<mask.length;i++){
     if (!mask[i] || lab[i]) continue;
     n++; let sp=0; st[sp++]=i; lab[i]=n;
+    /** @type {Composante} */
     const c={id:n, area:0, minx:W, maxx:0, miny:H, maxy:0, touch:false, px:[]};
     while (sp){
       const k = st[--sp], x = k%W, y = (k/W)|0;
@@ -59,12 +76,15 @@ function components(mask, W, H){
   return {lab, comps};
 }
 
+/** Premier calage sur le disque noir. @param {boolean} close fermeture morphologique @returns {boolean} faux : poignées de repli */
 function autoCalib(close){
   const img = state.img; if (!img) return false;
   const s = Math.min(1, 720/Math.max(img.width, img.height));
   const W = Math.round(img.width*s), H = Math.round(img.height*s);
   const c = document.createElement("canvas"); c.width=W; c.height=H;
-  const x = c.getContext("2d", {willReadFrequently:true}); x.drawImage(img,0,0,W,H);
+  const x = c.getContext("2d", {willReadFrequently:true});
+  if (!x) throw new Error("Canvas 2D indisponible");   // v40 : explicite (jamais vu sur un navigateur récent)
+  x.drawImage(img,0,0,W,H);
   const g = grayOf(x, W, H), t = otsu(g);
   const dark = new Uint8Array(W*H); for (let i=0;i<g.length;i++) dark[i] = g[i] < t ? 1 : 0;
   // close : fermeture morphologique. À cette résolution un cordon blanc ne fait qu'un ou deux pixels et peut couper
@@ -72,7 +92,7 @@ function autoCalib(close){
   // Elle n'est pas appliquée d'office : elle déplace un peu le calage des photos qui passent déjà.
   const mask = close ? morph(morph(dark, W, H, 2, false), W, H, 2, true) : dark;
   const {lab, comps} = components(mask, W, H);
-  let best=null;
+  /** @type {Composante | null} */ let best=null;
   for (const cp of comps){
     if (cp.touch || cp.area < 0.004*W*H) continue;
     const bw = cp.maxx-cp.minx+1, bh = cp.maxy-cp.miny+1, fill = cp.area/(bw*bh), asp = bw/bh;
@@ -86,11 +106,13 @@ function autoCalib(close){
   }
   // remplit les trous internes (impacts, chiffres) puis moments d'inertie
   const bx0=best.minx, by0=best.miny, bw=best.maxx-bx0+1, bh=best.maxy-by0+1;
-  const out = new Uint8Array(bw*bh), st=[];
-  const inC = (xx,yy) => lab[(yy+by0)*W + xx+bx0] === best.id;
+  const out = new Uint8Array(bw*bh), id = best.id;
+  /** @type {number[]} */ const st=[];
+  /** @param {number} xx @param {number} yy */
+  const inC = (xx,yy) => lab[(yy+by0)*W + xx+bx0] === id;
   for (let xx=0;xx<bw;xx++){ for (const yy of [0,bh-1]) if(!inC(xx,yy)&&!out[yy*bw+xx]){out[yy*bw+xx]=1;st.push(yy*bw+xx);} }
   for (let yy=0;yy<bh;yy++){ for (const xx of [0,bw-1]) if(!inC(xx,yy)&&!out[yy*bw+xx]){out[yy*bw+xx]=1;st.push(yy*bw+xx);} }
-  while (st.length){ const k=st.pop(), xx=k%bw, yy=(k/bw)|0;
+  while (st.length){ const k=/** @type {number} */ (st.pop()), xx=k%bw, yy=(k/bw)|0;
     for (const [nx,ny] of [[xx-1,yy],[xx+1,yy],[xx,yy-1],[xx,yy+1]]){
       if (nx<0||ny<0||nx>=bw||ny>=bh) continue; const kk=ny*bw+nx;
       if (!out[kk] && !inC(nx,ny)){ out[kk]=1; st.push(kk); } } }
@@ -101,6 +123,7 @@ function autoCalib(close){
   cxx=4*cxx/n; cyy=4*cyy/n; cxy=4*cxy/n;   // 4Σ = M·Mᵀ (en px de travail, rayon 1)
   const det = Math.sqrt(Math.max(1e-9, cxx*cyy-cxy*cxy)), tr = Math.sqrt(cxx+cyy+2*det);
   const k = 1/(s*R_BLACK*tr);
+  /** @type {Matrice2} */
   const M = [(cxx+det)*k, cxy*k, cxy*k, (cyy+det)*k];
   state.handles = handlesFrom((mx+bx0+0.5)/s, (my+by0+0.5)/s, M);
   return true;
@@ -108,17 +131,22 @@ function autoCalib(close){
 
 // Affine le calage sur les anneaux imprimés : cordons blancs du 9 (r = 50) et du 8 (r = 75), bord du visuel (r = 100).
 // Le décalage de leurs centres apparents (proportionnel à r²) donne la perspective et le vrai centre.
+/** @returns {{shift: number, scale: number, rings: number} | null} null si moins de deux anneaux ou perspective invraisemblable */
 function refineCalib(){
   state.persp = [0,0];
   const cal = getCal(), img = state.img; if (!cal || !img) return null;
   const W = img.width, H = img.height;
-  const g = grayOf(img.getContext("2d", {willReadFrequently:true}), W, H);
+  const ctx = img.getContext("2d", {willReadFrequently:true});
+  if (!ctx) throw new Error("Canvas 2D indisponible");
+  const g = grayOf(ctx, W, H);
+  /** @param {number} x @param {number} y @returns {number} niveau de gris, −1 hors de l'image */
   const at = (x,y) => { const xi = Math.round(x), yi = Math.round(y); return (xi<0||yi<0||xi>=W||yi>=H) ? -1 : g[yi*W+xi]; };
-  const meas = [];
-  for (const [R, type] of [[50,"line"],[75,"line"],[100,"edge"]]){
-    const pts = [];
+  /** @type {MesureAnneau[]} */ const meas = [];
+  for (const [R, type] of /** @type {[number, string][]} */ ([[50,"line"],[75,"line"],[100,"edge"]])){
+    /** @type {[number, number][]} */ const pts = [];
     for (let a=0; a<360; a+=1.5){
-      const th = a*Math.PI/180, co = Math.cos(th), sn = Math.sin(th), prof = [];
+      const th = a*Math.PI/180, co = Math.cos(th), sn = Math.sin(th);
+      /** @type {number[]} */ const prof = [];
       let ok = true;
       for (let r=R-6; r<=R+(type==="edge"?9:6)+0.001; r+=0.2){ const p = mmToImg(cal, r*co, -r*sn), v = at(p.x, p.y); if (v<0){ ok=false; break; } prof.push(v); }
       if (!ok) continue;
@@ -142,7 +170,8 @@ function refineCalib(){
     }
     if (pts.length < 70) continue;
     // ajustement robuste de r(θ) = R' + dx·cosθ + dy·sinθ (dy vers le bas)
-    let keep = pts, fit = null;
+    /** @type {MesureAnneau | null} */ let fit = null;
+    let keep = pts;
     for (let it=0; it<5; it++){
       let s11=0,s12=0,s13=0,s22=0,s23=0,s33=0,b1=0,b2=0,b3=0;
       for (const [th,r] of keep){ const c=Math.cos(th), sn=Math.sin(th); s11+=1; s12+=c; s13+=sn; s22+=c*c; s23+=c*sn; s33+=sn*sn; b1+=r; b2+=r*c; b3+=r*sn; }
@@ -176,17 +205,21 @@ function refineCalib(){
 // l'intérieur d'un cordon (r = 75 ou 50) : on réessaie à ces échelles, puis avec la fermeture, et on garde l'essai
 // qui retrouve le plus d'anneaux. state.calSuspect signale un calage sans bord du visuel ou avec un seul anneau :
 // on ne détecte rien dessus.
+/** @returns {boolean} faux si aucun disque noir n'a été trouvé (poignées de repli) */
 function calibrate(){
   state.calSuspect = false;
   const rings = () => (state.calInfo||[]).length;
+  /** @type {{n: number, handles: Poignees | null, persp: [number, number] | undefined, info: MesureAnneau[]} | null} */
   let best = null;
   for (const close of [false, true]){
     if (!autoCalib(close)) continue;
-    const h0 = state.handles, cx = (h0.t.x+h0.r.x+h0.b.x+h0.l.x)/4, cy = (h0.t.y+h0.r.y+h0.b.y+h0.l.y)/4, M0 = getCal().M;
+    const h0 = state.handles, cal0 = getCal();
+    if (!h0 || !cal0) continue;   // autoCalib vient de poser des poignées valides : jamais nul en pratique
+    const cx = (h0.t.x+h0.r.x+h0.b.x+h0.l.x)/4, cy = (h0.t.y+h0.r.y+h0.b.y+h0.l.y)/4, M0 = cal0.M;
     for (const k of [1, R_BLACK/75, R_BLACK/50]){
       state.handles = handlesFrom(cx, cy, M0.map(v => v*k));
       refineCalib();
-      if (!best || rings() > best.n) best = {n: rings(), handles: state.handles, persp: state.persp, info: state.calInfo};
+      if (!best || rings() > best.n) best = {n: rings(), handles: state.handles, persp: state.persp, info: state.calInfo || []};
       if (best.n === 3) break;
     }
     if (best && best.n === 3) break;
@@ -198,6 +231,7 @@ function calibrate(){
 }
 
 // ---------- détection des impacts ----------
+/** @param {ArrayLike<number>} src @param {Uint32Array | Uint16Array | Float32Array | Float64Array | Int32Array} dst @param {number} W @param {number} H @param {number} k @param {boolean} horiz */
 function boxSum1D(src, dst, W, H, k, horiz){
   // somme glissante de fenêtre 2k+1 le long d'un axe
   if (horiz){
@@ -210,6 +244,7 @@ function boxSum1D(src, dst, W, H, k, horiz){
         if (add<H) acc+=src[add*W+x]; if (rem>=0) acc-=src[rem*W+x]; if (y>=0&&y<H) dst[y*W+x]=acc; } }
   }
 }
+/** Dilatation ou érosion carrée de rayon k. @param {ArrayLike<number>} mask @param {number} W @param {number} H @param {number} k @param {boolean} erode @returns {Uint8Array} */
 function morph(mask, W, H, k, erode){
   // v36 : même résultat que la version à deux sommes glissantes, sans tableau Uint16 intermédiaire et avec un passage
   // vertical qui lit les lignes dans l'ordre de la mémoire (colonnes cumulées dans acc).
@@ -229,9 +264,11 @@ function morph(mask, W, H, k, erode){
   return o;
 }
 
+/** @param {number} r @param {number} g @param {number} b 0–255 @returns {[number, number, number]} teinte (°), saturation, valeur (0–1) */
 function rgbHSV(r,g,b){ const mx=Math.max(r,g,b), mn=Math.min(r,g,b), d=mx-mn; let h=0;
   if (d>0){ if (mx===r) h=((g-b)/d)%6; else if (mx===g) h=(b-r)/d+2; else h=(r-g)/d+4; h*=60; if(h<0)h+=360; }
   return [h, mx>0?d/mx:0, mx/255]; }
+/** Écart entre deux teintes, ° (0–180). @param {number} a @param {number} b */
 const hueDist = (a,b) => Math.abs(((a-b)%360+540)%360-180);
 
 export { calibrate, components, getCal, handlesFrom, hueDist, imgToMm, mmToImg, morph, refineCalib, rgbHSV };

@@ -41,7 +41,7 @@ test("coups invalides retirés, série hors limites ramenée à 0, points corrig
 test("textes coupés à 200 caractères, nombres invalides supprimés, séries plafonnées", () => {
   const r = nettoieSeance({ date: "2026-12-01", arme: "A".repeat(500), mun: 124, distanceM: "<b>25</b>", v0: NaN, series: 1e9, shots: [[0, 0, 0]] });
   assert.ok(r);
-  assert.equal(r.arme.length, 200);
+  assert.equal(r.arme?.length, 200);
   assert.equal(r.mun, "124");
   assert.equal("distanceM" in r, false);
   assert.equal("v0" in r, false);

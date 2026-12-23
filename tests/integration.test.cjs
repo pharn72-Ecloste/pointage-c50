@@ -45,8 +45,8 @@ async function ouvrir() {
 /** @param {import("playwright").Page} page */
 async function appliPrete(page) {
   await page.waitForFunction(() => {
-    const w = /** @type {Window & { __c50?: { state: { img: unknown } } }} */ (window);
-    return !!(w.__c50 && w.__c50.state.img);
+    const etat = /** @type {{ img?: unknown } | undefined} */ (window.__c50?.state);
+    return !!(etat && etat.img);
   }, null, { timeout: PRET_MS });
 }
 /** Attend que le service worker contrôle la page (cache hors ligne rempli). @param {import("playwright").Page} page */

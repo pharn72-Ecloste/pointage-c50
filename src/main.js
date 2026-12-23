@@ -1,3 +1,4 @@
+// @ts-check
 // Pointage C50 : module « main ». Code sorti tel quel de index.html en v38 (modules natifs, sans compilation).
 import { $, ls, state } from "./commun.js";
 import { computeStats } from "./score.js";
@@ -10,10 +11,11 @@ import { lvCadrageHtml, lvCrop, lvFindOculaire, lvFrame, lvGray4, lvQualite, lvS
 
 loadSettings();
 $("fDate").value = today();
-$("hMetric").value = ls.get("c50_hmetric", "sdr");
+const metrique = ls.get("c50_hmetric", "sdr");
+$("hMetric").value = typeof metrique === "string" ? metrique : "sdr";   // v40 : valeur du stockage vérifiée
 let lastW = 0;
 new ResizeObserver(() => { if ($("view-an").hidden) return; const w = Math.round(stage.getBoundingClientRect().width); resize(); if (state.img && w !== lastW){ lastW = w; fit(); } }).observe(stage);
 setImage(makeSample(), true);
-window.__c50 = {diffMap, changeArea, imgToMm, texGrad, texPoints, texShift, setInk, lvFrame: c => lvFrame(c), lvSetRef, lvFindOculaire, lvCrop, lvQualite, lvCadrageHtml, lvStack, lvShift, lvGray4, lvStackN: () => lvStackN, lvSonNiveau, lvSonEstCoup, lvSonInfo: () => lvSon && {n: lvSon.n, fond: lvSon.fond}, colorDiff, colorRaster, state, getCal, currentShots, computeStats, makeSample, setImage, prepareNextSeries, refineCalib, mmToImg, toScreen};
+window.__c50 = {diffMap, changeArea, imgToMm, texGrad, texPoints, texShift, setInk, lvFrame: (/** @type {HTMLCanvasElement} */ c) => lvFrame(c), lvSetRef, lvFindOculaire, lvCrop, lvQualite, lvCadrageHtml, lvStack, lvShift, lvGray4, lvStackN: () => lvStackN, lvSonNiveau, lvSonEstCoup, lvSonInfo: () => lvSon && {n: lvSon.n, fond: lvSon.fond}, colorDiff, colorRaster, state, getCal, currentShots, computeStats, makeSample, setImage, prepareNextSeries, refineCalib, mmToImg, toScreen};
 renderHistory();
 initStore();

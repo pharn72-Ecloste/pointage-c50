@@ -559,6 +559,18 @@ restait blanche à cette ouverture (« does not provide an export named »). Rep
   voit maintenant un module absent de `MODULES` (il ne le voyait pas en v38). Passage v38 → v39 vérifié à part (réseau normal et lent,
   puis hors ligne) : v39 affichée, aucune erreur.
 
+## v40 (23/12/2026) : typage strict, première partie (lot 2 du plan de modernisation)
+
+Vérification des types en mode strict (TypeScript sur le JavaScript, commentaires JSDoc, sans compilation ni dépendance nouvelle).
+- Typés, 0 erreur : `commun` (`$` typé par les id de la page, `state`), `score`, `calage`, `donnees`, `main`. Restent à typer :
+  `detection` (96 erreurs), `series` (177), `longue-vue` (186), `historique` (311), `interface` (325).
+- `types/c50.d.ts` : coup, calage, poignées, mesure d'anneau, statistiques, séance, arme, tireur, état. `types/elements.d.ts` : généré
+  depuis `index.html` par `outils/elements.cjs`, vérifié par `tests/unit/regles.test.js`.
+- `$` lève « Élément #id absent de la page » au lieu de rendre `null` ; `$dyn` rend `null` pour les éléments du détail de l'historique,
+  créés à chaque affichage. Vérifié dans Chromium : boutons Modifier, Annuler, Supprimer, Garder, Supprimer la série sans erreur.
+- `noUncheckedIndexedAccess` laissé de côté : sur les tableaux de pixels il imposerait une conversion à chaque lecture.
+- Banc identique à la v37 ligne pour ligne ; tests unitaires 26 sur 26, intégration 6 sur 6.
+
 ## Pistes d'évolution
 
 L'utilisateur a dit avoir des idées d'évolution sans les avoir encore détaillées : demande-les lui avant de
