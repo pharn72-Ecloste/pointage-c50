@@ -14,15 +14,22 @@ const TYPES = {
 /**
  * Démarre le serveur sur la racine donnée.
  * @param {string} racine dossier servi
- * @param {{ intercepte?: (chemin: string) => { status: number, type?: string, corps?: string } | null }} [options]
- *   `intercepte` permet à un test de remplacer une réponse (page d'erreur 503, par exemple).
- * @returns {Promise<{ url: string, fermer: () => Promise<void> }>}
+ * @param {{
+ *   intercepte?: (chemin: string) => { status: number, type?: string, corps?: string } | null,
+ *   delai?: (chemin: string) => number
+ * }} [options]
+ *   `intercepte` permet à un test de remplacer une réponse (page d'erreur 503, par exemple) ; `delai` de retarder un
+ *   fichier (réseau lent, en millisecondes).
+ * @returns {Promise<{ url: string, fermer: () => Promise<void>, changerRacine: (r: string) => void }>}
+ *   `changerRacine` sert une autre copie de l'appli à la même adresse (mise à jour simulée, v39).
  */
 async function demarrer(racine, options = {}) {
-  const base = path.resolve(racine);
+  let base = path.resolve(racine);
   const serveur = http.createServer(async (req, res) => {
     try {
       const chemin = decodeURIComponent(new URL(req.url || "/", "http://127.0.0.1").pathname);
+      const attente = options.delai ? options.delai(chemin) : 0;
+      if (attente > 0) await new Promise(ok => setTimeout(ok, attente));
       const remplace = options.intercepte ? options.intercepte(chemin) : null;
       if (remplace) {
         res.writeHead(remplace.status, { "content-type": remplace.type || "text/html; charset=utf-8" });
@@ -44,6 +51,7 @@ async function demarrer(racine, options = {}) {
   if (!adresse || typeof adresse === "string") throw new Error("Adresse du serveur de test introuvable");
   return {
     url: `http://127.0.0.1:${adresse.port}/`,
+    changerRacine: r => { base = path.resolve(r); },
     fermer: () => new Promise((ok, ko) => { serveur.closeAllConnections(); serveur.close(e => (e ? ko(e) : ok())); }),
   };
 }

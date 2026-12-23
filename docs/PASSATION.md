@@ -546,6 +546,19 @@ Plan validé par l'utilisateur le 22/12 (Claude Doc « Plan de modernisation du 
   délais), lot 4 (`catch` vides, `detectHoles` découpée), lot 5 optionnel (Web Worker). Les réglages `window.__…` sont encore lus
   en production (lot 4).
 
+## v39 (23/12/2026) : mise à jour d'un seul bloc (service worker)
+
+Le contrôle de la v38 (22/12) a montré qu'un module servi en plus de 3 s venait de l'ancienne version, mêlé aux nouveaux : la page
+restait blanche à cette ouverture (« does not provide an export named »). Reproduit en test avec une version suivante simulée.
+- `sw.js` : la page et ses 10 modules forment une coquille. Chaque ouverture en ligne télécharge les 11 fichiers (`cache: "no-cache"`) ;
+  s'ils arrivent tous, valides, en moins de 3 s, ils deviennent la coquille courante, sinon la page et tous ses modules viennent de la
+  précédente. Les modules d'une page viennent de la coquille qui a servi cette page (suivi par page). Deux coquilles gardées au plus.
+  Fichiers identiques : rien n'est réécrit. Les corps sont lus dès leur arrivée : laissés en attente, ils bloquaient tout le réseau du
+  service worker dans Chromium.
+- Tests : nouveau test d'intégration « mise à jour sur réseau lent » (échoue avec le `sw.js` de la v38, passe en v39) ; le test hors ligne
+  voit maintenant un module absent de `MODULES` (il ne le voyait pas en v38). Passage v38 → v39 vérifié à part (réseau normal et lent,
+  puis hors ligne) : v39 affichée, aucune erreur.
+
 ## Pistes d'évolution
 
 L'utilisateur a dit avoir des idées d'évolution sans les avoir encore détaillées : demande-les lui avant de
