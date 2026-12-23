@@ -186,15 +186,16 @@ table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
 .stand{display:none}
 .brouillon{margin:0 0 12px;padding:10px 12px;border:1px solid var(--warn);border-radius:var(--r);background:var(--surface);font-size:13px;line-height:1.5}
 @media (max-width:760px){
-  #view-an{padding-bottom:156px}
+  #view-an{padding-bottom:210px}
   .stand{display:flex;flex-direction:column;gap:6px;position:fixed;left:0;right:0;bottom:0;z-index:20;padding:8px 10px calc(8px + env(safe-area-inset-bottom,0px));background:var(--surface);border-top:1px solid var(--line-2);box-shadow:0 -4px 16px rgba(0,0,0,.12)}
   #view-an.occupe .stand-act{opacity:.45;pointer-events:none}
 }
-.stand-score{display:flex;gap:8px;align-items:stretch}
+.stand-score{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center}
 .stand-score button{border:0;background:none;color:var(--ink);font:inherit;padding:0;cursor:pointer;text-align:left}
-.st-ser{flex:1;display:flex;gap:12px;align-items:baseline;min-height:44px;flex-wrap:wrap;row-gap:0}
+.st-ser{flex:1 1 100%;display:flex;gap:12px;align-items:baseline;min-height:44px;flex-wrap:wrap;row-gap:0}
 .st-ser b{font-family:var(--mono);font-size:22px}
 .st-ser .muted{font-size:12px}
+.stand-score .st-corr{flex:1;min-height:44px;font-size:13px;color:var(--ink-2);text-decoration:underline dotted;text-underline-offset:3px}
 .stand-score .st-doute{flex:none;align-self:center;min-height:44px;padding:0 12px;border:1px solid var(--warn);border-radius:var(--r);color:var(--warn);font-weight:600}
 .stand-act{display:flex;gap:8px;align-items:center}
 .st-coups{display:flex;align-items:center;border:1px solid var(--line-2);border-radius:var(--r);flex:none}
@@ -202,6 +203,7 @@ table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
 .st-nb{min-width:38px;text-align:center;font-size:11px;line-height:1.1;color:var(--muted)}
 .st-nb b{display:block;font-family:var(--mono);font-size:20px;color:var(--ink)}
 .st-go{flex:1;display:flex;align-items:center;justify-content:center;height:52px;border-radius:var(--r);background:var(--accent);color:var(--accent-ink);font-weight:600;font-size:15px;cursor:pointer;text-align:center;white-space:nowrap;padding:0 6px}
+.st-go.off{background:var(--surface-2);color:var(--muted);pointer-events:none;font-size:13px;white-space:normal}
 .st-save{flex:none;height:52px;padding:0 9px;border:1px solid var(--line-2);border-radius:var(--r);background:var(--surface);color:var(--ink);font:inherit;font-size:13px;cursor:pointer}
 </style>
 
@@ -381,12 +383,13 @@ table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
     <div class="stand" id="standBar">
       <div class="stand-score">
         <button class="st-ser" id="stScore" aria-label="Voir le détail des points"></button>
+        <button class="st-corr" id="stCorr" hidden></button>
         <button class="st-doute" id="stDoute" hidden></button>
       </div>
       <div class="stand-act">
-        <div class="st-coups" role="group" aria-label="Coups sur la dernière photo">
+        <div class="st-coups" role="group" aria-label="Coups de la prochaine série">
           <button id="stMoins" aria-label="Un coup de moins">−</button>
-          <span class="st-nb"><b id="stNb">–</b>coups</span>
+          <span class="st-nb"><b id="stNb">–</b><span id="stNbLab">coups</span></span>
           <button id="stPlus" aria-label="Un coup de plus">+</button>
         </div>
         <label class="st-go" id="stGo" for="fileCam">Prendre la photo</label>

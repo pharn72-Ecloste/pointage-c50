@@ -140,7 +140,7 @@ async function initStore(){
     const lu = seancesLues(ls.lire("c50_seances"));   // v42 : séances vérifiées ; un texte cassé est gardé, pas écrasé
     illisibles = lu.abimees;
     store = {kind:"local", sessions: lu.seances};
-    syncBase = window.claude ? "Historique local (cet appareil)" : "Données enregistrées sur cet appareil · v44";
+    syncBase = window.claude ? "Historique local (cet appareil)" : "Données enregistrées sur cet appareil · v45";
     setSync("local", syncBase);
     renderHistory();
   }
@@ -174,18 +174,29 @@ function seanceCourante(){
   };
 }
 /**
- * Range une séance dans l'historique. Lève {code: "stockage"} si le navigateur refuse d'écrire.
- * @param {SeanceSansId} doc
+ * Range une séance dans l'historique et rend son identifiant. Lève {code: "stockage"} si le navigateur refuse d'écrire.
+ * v45 : avec `remplace`, met à jour cette séance-là (gardée à sa place, avec son identifiant) si elle existe encore.
+ * @param {SeanceSansId} doc @param {string | number | null} [remplace]
+ * @returns {Promise<string | number>}
  */
-async function rangeSeance(doc){
+async function rangeSeance(doc, remplace){
   if (store.kind === "db"){
-    const id = doc.date.replace(/-/g,"") + "-" + Math.random().toString(36).slice(2,8);
+    const id = remplace != null && store.sessions.some(x => x.id === remplace) ? String(remplace)
+      : doc.date.replace(/-/g,"") + "-" + Math.random().toString(36).slice(2,8);
     await store.db.collection("seances").doc(id).set(doc);
-  } else {
-    store.sessions.push({...doc, id: "l" + doc.createdAt});
-    if (!persistSessions()){ store.sessions.pop(); throw {code: "stockage"}; }
-    renderHistory();
+    return id;
   }
+  const k = remplace == null ? -1 : store.sessions.findIndex(x => x.id === remplace);
+  if (k >= 0){
+    const avant = store.sessions[k];
+    store.sessions[k] = {...doc, id: avant.id};
+    if (!persistSessions()){ store.sessions[k] = avant; throw {code: "stockage"}; }
+    renderHistory(); return avant.id;
+  }
+  const id = "l" + doc.createdAt;
+  store.sessions.push({...doc, id});
+  if (!persistSessions()){ store.sessions.pop(); throw {code: "stockage"}; }
+  renderHistory(); return id;
 }
 async function saveSession(){
   if (occupe()) return;
@@ -194,8 +205,8 @@ async function saveSession(){
   if (!doc) return;
   const msg = $("saveMsg"); msg.className = "msg"; msg.textContent = "Enregistrement…";
   try {
-    await rangeSeance(doc);
-    brouillonSauve(doc);
+    const id = await rangeSeance(doc);
+    brouillonSauve(doc, id);
     msg.className = "msg ok"; msg.textContent = `Séance enregistrée${curTireur > 0 ? " pour " + tireurs[curTireur].nom : ""} : ${doc.shots.length} impacts, ${computeStats(toPts(doc.shots), cal_mm, dist).total} points.`;
     $("fNote").value = "";
   } catch(e){
@@ -203,49 +214,83 @@ async function saveSession(){
     const code = codeErreur(e);
     msg.textContent = code === "stockage" ? "Le navigateur refuse d'écrire : séance non enregistrée. Fais une sauvegarde .json, puis libère de la place." : code === "quota_exceeded" ? "Historique plein : supprime d'anciennes séances puis réessaie." : "Échec de l'enregistrement. Vérifie ta connexion et réessaie.";
   }
+  await rangeEnAttente();
 }
 
-// ---------- brouillon de la séance en cours (v44) ----------
-// c50_brouillon : la séance en cours, au format d'une séance enregistrée, réécrite à chaque changement (onglet Analyse, vraie photo).
-// Si Android ferme la page au stand, elle est rangée dans l'historique à l'ouverture suivante. Effacée dès que la séance est
-// enregistrée ou vidée. Les autres clés du stockage ne changent pas.
+// ---------- brouillon de la séance en cours (v44, revu en v45) ----------
+// c50_brouillon : la séance en cours, au format d'une séance enregistrée, réécrite à chaque changement des coups (onglet Analyse,
+// vraie photo). Si Android ferme la page au stand, elle est rangée dans l'historique à l'ouverture suivante.
+// v45 : une séance déjà enregistrée puis modifiée (série suivante, coup corrigé) porte `brouillonDe` = l'identifiant de la séance
+// enregistrée : à la reprise, c'est cette séance qui est mise à jour (coups et séries seulement), pas une deuxième qui s'ajoute.
+// Seuls les coups et le nombre de séries comptent : changer de tireur ou d'arme après l'enregistrement ne crée pas de brouillon.
+// Un brouillon que le navigateur refuse de ranger (stockage plein) n'est jamais effacé ni écrasé : il reste dans c50_brouillon
+// et est rangé dès qu'un enregistrement réussit, ou à l'ouverture suivante.
 const BROUILLON = "c50_brouillon";
-let sigSauvee = "", brouillonBloque = false;   // bloqué : un brouillon non rangé attend, ne pas l'écraser
+let sigSauvee = "";
+/** @type {string | number | null} séance enregistrée que la séance en cours prolonge */ let idSauve = null;
+/** @type {{doc: SeanceSansId, de: string | number | null} | null} brouillon pas encore rangé (stockage refusé) */ let enAttente = null;
 /** @type {ReturnType<typeof setTimeout> | undefined} */ let tBrouillon;
 /** @param {SeanceSansId} doc */
-const sigSeance = doc => JSON.stringify([doc.shots, doc.series, doc.tireur ?? ""]);
-const effaceBrouillon = () => { try { localStorage.removeItem(BROUILLON); } catch(e){ /* stockage inaccessible : rien à effacer */ } };
-/** @param {SeanceSansId} doc séance que l'utilisateur vient d'enregistrer */
-function brouillonSauve(doc){ sigSauvee = sigSeance(doc); clearTimeout(tBrouillon); effaceBrouillon(); }
+const sigSeance = doc => JSON.stringify([doc.shots, doc.series]);
+const effaceBrouillon = () => { if (enAttente) return; try { localStorage.removeItem(BROUILLON); } catch(e){ /* stockage inaccessible : rien à effacer */ } };
+/** @param {SeanceSansId} doc séance que l'utilisateur vient d'enregistrer @param {string | number} id */
+function brouillonSauve(doc, id){ sigSauvee = sigSeance(doc); idSauve = id; clearTimeout(tBrouillon); effaceBrouillon(); }
+// Nouvelle séance (première photo) : elle ne prolonge plus celle qui a été enregistrée.
+function nouvelleSeance(){ sigSauvee = ""; idSauve = null; }
 // Appelé après chaque mise à jour de l'affichage ; l'écriture attend 0,6 s sans changement.
 function ecritBrouillon(){
   clearTimeout(tBrouillon);
-  if (brouillonBloque) return;
+  if (enAttente) return;
   tBrouillon = setTimeout(() => {
-    if ($("view-an").hidden || state.sample || !state.img || occupe() || (lot && lot.k !== lot.items.length - 1)) return;
+    if (enAttente || $("view-an").hidden || state.sample || !state.img || occupe() || (lot && lot.k !== lot.items.length - 1)) return;
     const doc = seanceCourante();
     if (!doc || sigSeance(doc) === sigSauvee){ effaceBrouillon(); return; }
-    ls.set(BROUILLON, doc);
+    ls.set(BROUILLON, idSauve != null ? {...doc, brouillonDe: idSauve} : doc);
   }, 600);
+}
+/**
+ * Range un brouillon : met à jour la séance qu'il prolonge (coups et séries) ou en ajoute une.
+ * @param {SeanceSansId} doc @param {string | number | null} de
+ */
+async function rangeBrouillon(doc, de){
+  const ancienne = de == null ? undefined : store.sessions.find(x => x.id === de);
+  if (ancienne){ const {id, ...meta} = ancienne; return rangeSeance({...meta, shots: doc.shots, ...(doc.series != null ? {series: doc.series} : {})}, de); }
+  return rangeSeance(doc);
+}
+/** @param {SeanceSansId} doc @param {boolean} maj séance mise à jour plutôt qu'ajoutée */
+function annonceBrouillon(doc, maj){
+  const d = new Date(doc.createdAt || 0), h = String(d.getHours()).padStart(2, "0") + " h " + String(d.getMinutes()).padStart(2, "0");
+  const tot = computeStats(toPts(doc.shots), Number(doc.caliberMm), Number(doc.distanceM)).total, box = $("brouillonBox");
+  box.innerHTML = `<b>Séance interrompue retrouvée.</b> Celle du ${esc(fmtDate(doc.date))} (dernier changement à ${h}, ${doc.shots.length} impact${doc.shots.length>1?"s":""}, ${tot} points) `
+    + (maj ? "avait changé depuis son enregistrement : elle est mise à jour dans l'historique." : "n'avait pas été enregistrée : elle est maintenant dans l'historique.")
+    + ` <button class="btn ghost" id="brouillonOk">Compris</button>`;
+  box.hidden = false;
+}
+// Brouillon gardé de côté (stockage refusé à l'ouverture) : nouvel essai après chaque enregistrement réussi.
+async function rangeEnAttente(){
+  if (!enAttente) return;
+  const {doc, de} = enAttente;
+  try { await rangeBrouillon(doc, de); } catch(e){ return; }
+  enAttente = null; effaceBrouillon(); annonceBrouillon(doc, de != null && store.sessions.some(x => x.id === de));
 }
 // À l'ouverture : une séance restée en brouillon (page fermée avant « Enregistrer ») est rangée dans l'historique.
 async function reprendBrouillon(){
   const l = ls.lire(BROUILLON);
   if (l.etat !== "ok") return;
-  const doc = nettoieSeance(l.v, false), box = $("brouillonBox");
-  if (!doc || !doc.shots.length){ effaceBrouillon(); return; }
-  const {id, ...sans} = doc;
+  const brut = l.v && typeof l.v === "object" ? /** @type {Record<string, unknown>} */ (l.v) : {};
+  const de = typeof brut.brouillonDe === "string" || typeof brut.brouillonDe === "number" ? brut.brouillonDe : null;
+  const lu = nettoieSeance(l.v, false);
+  if (!lu || !lu.shots.length){ effaceBrouillon(); return; }
+  const {id, brouillonDe, ...doc} = lu;
   try {
-    await rangeSeance(sans); effaceBrouillon();
-    const d = new Date(doc.createdAt || 0), h = String(d.getHours()).padStart(2, "0") + " h " + String(d.getMinutes()).padStart(2, "0");
-    const tot = computeStats(toPts(doc.shots), Number(doc.caliberMm), Number(doc.distanceM)).total;
-    box.innerHTML = `<b>Séance interrompue retrouvée.</b> Celle du ${esc(fmtDate(doc.date))} (dernier changement à ${h}, ${doc.shots.length} impact${doc.shots.length>1?"s":""}, ${tot} points) n'avait pas été enregistrée : elle est maintenant dans l'historique.`
-      + ` <button class="btn ghost" id="brouillonOk">Compris</button>`;
+    await rangeBrouillon(doc, de); effaceBrouillon();
+    annonceBrouillon(doc, de != null && store.sessions.some(x => x.id === de));
   } catch(e){
-    brouillonBloque = true;
-    box.innerHTML = `<b>Séance interrompue retrouvée</b>, mais le navigateur refuse de l'écrire dans l'historique. Elle reste gardée de côté : fais une sauvegarde .json et libère de la place. <button class="btn ghost" id="brouillonOk">Compris</button>`;
+    enAttente = {doc, de};
+    const box = $("brouillonBox");
+    box.innerHTML = `<b>Séance interrompue retrouvée</b>, mais le navigateur refuse de l'écrire dans l'historique. Elle reste gardée de côté et sera rangée dès qu'un enregistrement réussira : libère de la place (supprime d'anciennes séances après une sauvegarde .json). <button class="btn ghost" id="brouillonOk">Compris</button>`;
+    box.hidden = false;
   }
-  box.hidden = false;
 }
 $("brouillonBox").addEventListener("click", e => { if (e.target instanceof HTMLElement && e.target.id === "brouillonOk") $("brouillonBox").hidden = true; });
 $("bSave").onclick = saveSession;
@@ -629,4 +674,4 @@ $("bImpOk").onclick = async () => {
   msg.className = "msg ok"; msg.textContent = `${added} séance${added>1?"s":""} de ${t.nom} ajoutée${added>1?"s":""}${skipped?` (${skipped} déjà présente${skipped>1?"s":""}, ignorée${skipped>1?"s":""})`:""}. Tes séances ne sont pas modifiées.${ecrit ? "" : " ⚠ Stockage refusé : non gardé après fermeture."}`;
 };
 
-export { armeCourante, armeLabel, curTireur, initStore, loadSettings, markPreset, renderHistory, saveSettings, saveTireurs, tireurs, today };
+export { armeCourante, nouvelleSeance, armeLabel, curTireur, initStore, loadSettings, markPreset, renderHistory, saveSettings, saveTireurs, tireurs, today };

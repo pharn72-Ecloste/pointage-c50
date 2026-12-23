@@ -1,14 +1,15 @@
 // @ts-check
 // Pointage C50 : module « stand » (v44). Barre au pouce en bas de l'écran du téléphone, onglet Analyse : score de la série et
-// total toujours visibles, coups de la dernière photo en − / +, photo de la série suivante en un toucher, écran gardé allumé.
+// total toujours visibles, coups de la prochaine série en − / +, photo de la série suivante en un toucher, écran gardé allumé.
 // Elle ne calcule rien de neuf : elle reprend les champs et les boutons de la page (fShots, fileCam, fourchette du score).
+// v45 : − / + règle la série À VENIR, comme la maquette validée (en v44 il réglait la photo affichée et relançait sa détection).
+// Le nombre de coups de la photo affichée se corrige par « Photo affichée : N coups ✎ », qui mène au champ « Coups ».
 import { $, $type, calMm, nbCoups, state } from "./commun.js";
 import { fourchette, scoreShot } from "./score.js";
-import { currentShots, lot, occupe, surRefresh } from "./interface.js";
+import { currentShots, lot, occupe, surAvantPhoto, surRefresh } from "./interface.js";
 
-/** @type {number | null} valeur de « Coups » choisie en − / + et pas encore appliquée */
-let nbAttente = null;
-/** @type {ReturnType<typeof setTimeout> | undefined} */ let tCoups;
+/** @type {number | null} coups annoncés pour la prochaine photo, choisis en − / + (null : comme la photo affichée) */
+let nbProchain = null;
 /** @type {HTMLCanvasElement | null | undefined} image affichée au moment du toucher sur le bouton photo (undefined : pas de toucher) */
 let imgAvantPhoto;
 
@@ -26,42 +27,41 @@ function majBarre(){
     + `<span><b>${fo.total}</b> <span class="muted">/ ${shots.length*10} au total${fo.lo !== fo.hi ? ` · entre ${fo.lo} et ${fo.hi}` : ""}${miss > 0 ? ` · ${miss} non localisé${miss>1?"s":""}` : miss < 0 ? ` · ${-miss} de trop` : ""}</span></span>`;
   const d = $("stDoute"), nd = fo.doutes.length;
   d.hidden = state.sample || !nd; d.textContent = `≈ ${nd} à vérifier`;
-  if (nbAttente == null) $("stNb").textContent = nS ? String(nS) : "–";
+  const c = $("stCorr");
+  c.hidden = state.sample; c.textContent = `Photo affichée : ${nS ? nS + " coup" + (nS>1?"s":"") : "coups ?"} ✎`;
   const go = $type("stGo", HTMLLabelElement);
+  // v45 : en revue d'une série ancienne d'un lot, pas de photo suivante (comme « + Photo série suivante », caché)
+  const revue = !state.sample && $("bNext").hidden === true;
+  go.classList.toggle("off", revue); go.setAttribute("aria-disabled", String(revue));
   if (state.sample){ go.htmlFor = "fileCam"; go.textContent = "Prendre la photo"; }
+  else if (revue){ go.htmlFor = ""; go.textContent = "Reviens à la dernière série"; }
   else { go.htmlFor = "fileNextCam"; go.textContent = `Photo série ${cur+2}`; }
+  const n = nbProchain ?? nS;
+  $("stNb").textContent = n ? String(n) : "–";
+  $("stNbLab").textContent = state.sample ? "coups" : `série ${cur+2}`;
   $type("stSave", HTMLButtonElement).disabled = state.sample || !shots.length;
   // photo prise depuis la barre : la cible est remise à l'écran (un appareil photo annulé ne fait rien défiler)
   if (imgAvantPhoto !== undefined && state.img !== imgAvantPhoto){ imgAvantPhoto = undefined; $("stage").scrollIntoView({block: "start"}); }
   ecranAllume();
 }
 
-// − / + : le chiffre change tout de suite, la détection (comme une saisie dans « Coups ») attend 0,7 s sans autre toucher
-function appliqueCoups(){
-  clearTimeout(tCoups);
-  if (nbAttente == null) return;
-  const f = $type("fShots", HTMLInputElement), v = nbAttente; nbAttente = null;
-  if (nbCoups() === v && f.value !== "") return;
-  f.value = String(v);
-  f.dispatchEvent(new Event("input", {bubbles: true}));
-  f.dispatchEvent(new Event("change", {bubbles: true}));
-}
-/** @param {number} d */
+/** − / + : ne change que le nombre de la prochaine photo ; la photo affichée et sa détection ne bougent pas. @param {number} d */
 function pas(d){
   if (occupe()) return;
-  const base = nbAttente ?? (nbCoups() || nCourante());
-  nbAttente = Math.max(0, Math.min(500, base + d));
-  $("stNb").textContent = String(nbAttente);
-  clearTimeout(tCoups); tCoups = setTimeout(appliqueCoups, 700);
+  const base = nbProchain ?? (nbCoups() || nCourante());
+  nbProchain = Math.max(0, Math.min(500, base + d));
+  $("stNb").textContent = String(nbProchain);
 }
+// La photo suivante arrive (barre, « + Photo série suivante », « Prendre une photo », « Importer ») : elle reçoit ce nombre.
+surAvantPhoto(() => { if (nbProchain == null) return; $type("fShots", HTMLInputElement).value = String(nbProchain); nbProchain = null; });
 $("stMoins").addEventListener("click", () => pas(-1));
 $("stPlus").addEventListener("click", () => pas(1));
-// un nombre en attente vaut pour la photo affichée, avant la suivante
-$("stGo").addEventListener("click", () => { appliqueCoups(); imgAvantPhoto = state.img; });
+$("stGo").addEventListener("click", () => { imgAvantPhoto = state.img; });
 /** @param {"douteBox" | "sTot" | "serCard" | "bSave"} id */
 const voir = id => { const el = $(id); (el.closest(".card") ?? el).scrollIntoView({block: id === "douteBox" ? "center" : "start"}); };
 $("stScore").addEventListener("click", () => voir(lot ? "serCard" : "sTot"));
 $("stDoute").addEventListener("click", () => voir("douteBox"));
+$("stCorr").addEventListener("click", () => { const f = $("fShots"); f.scrollIntoView({block: "center"}); f.focus({preventScroll: true}); });
 $("stSave").addEventListener("click", () => voir("bSave"));
 
 // Écran gardé allumé (API Wake Lock) tant qu'une vraie photo est analysée dans l'onglet Analyse et que la page est visible.

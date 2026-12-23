@@ -667,6 +667,26 @@ Deuxième moitié du choix de l'utilisateur (« v43 score, puis v44 mode Stand �
   repris), page rechargée sans enregistrer → 1 séance de 15 coups rangée, 0 en double après « Enregistrer ».
 - Aucun changement de détection ni du format des séances : banc identique.
 
+## v45 (23/12/2026) : corrections après le contrôle de la v44
+
+La v44 a été fusionnée pendant son contrôle ; il l'a gardée (aucune séance enregistrée touchée) et a reproduit ces défauts.
+- Brouillon : (1) stockage plein à l'ouverture, brouillon gardé de côté puis effacé au premier enregistrement d'une autre
+  séance → il n'est plus jamais effacé tant qu'il n'est pas rangé, et repasse après chaque enregistrement réussi
+  (`rangeEnAttente`). (2) Doublons : séance enregistrée puis série suivante ou coup corrigé → le brouillon porte `brouillonDe`
+  et la reprise met à jour la même séance (`rangeSeance(doc, remplace)`, coups et séries seulement) ; séance enregistrée puis
+  changement de tireur → la signature ne compte plus que coups et séries. Une nouvelle première photo coupe le lien
+  (`nouvelleSeance`).
+- Barre : (3) en revue d'une série ancienne d'un lot, « Photo série N » restait actif (12 coups en 2 séries au lieu de 15 en 3)
+  → désactivé comme « + Photo série suivante », et `photoSuivante` refuse la photo. (4) − / + réglait la photo affichée et
+  relançait sa détection, au lieu de la série à venir comme dans la maquette validée par l'utilisateur ; un nombre en attente
+  passait aussi à la photo suivante → − / + règle désormais la prochaine série, appliqué quand sa photo est décodée
+  (`surAvantPhoto`) ; la photo affichée se corrige par « Photo affichée : N coups ✎ » (champ « Coups »). Le doublon « − / +
+  puis Enregistrer dans les 0,7 s » disparaît avec.
+- Défaut présent depuis la v28 : (5) après une photo suivante, « Ajout en » restait sur la série 1 → passe sur la nouvelle série.
+- Tests d'intégration : 5 nouveaux, qui échouent tous sur la v44 et passent en v45 ; 11/12 photo par photo avec − / + (5, 4,
+  11) : « entre 176 et 187 · 1 coup à vérifier · 1 non localisé », comme l'import par lot.
+- Aucun changement de détection : banc identique.
+
 ## Pistes d'évolution
 
 L'utilisateur a dit avoir des idées d'évolution sans les avoir encore détaillées : demande-les lui avant de

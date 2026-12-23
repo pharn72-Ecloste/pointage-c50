@@ -51,8 +51,8 @@ puis propose la fusion.
 
 À chaque livraison :
 
-1. Incrémente le numéro de version affiché sous le titre : cherche `· v44` dans `src/historique.js`.
-2. Incrémente le nom du cache dans `sw.js` (`pointage-c50-v44`). Un test vérifie que les deux numéros sont égaux.
+1. Incrémente le numéro de version affiché sous le titre : cherche `· v45` dans `src/historique.js`.
+2. Incrémente le nom du cache dans `sw.js` (`pointage-c50-v45`). Un test vérifie que les deux numéros sont égaux.
 3. Dis à l'utilisateur quel numéro il doit lire sur son téléphone pour confirmer la mise à jour.
 
 Les séances sont stockées dans le `localStorage` du téléphone (`c50_seances`, `c50_settings`,
@@ -65,7 +65,10 @@ dans l'historique et sauvée dans le champ `abimees` de la sauvegarde `.json` (�
 `shots: [[x, y, série, pointsCorrigés?], …]` en millimètres, origine au centre, y vers le haut.
 Depuis la v44, `c50_brouillon` garde la séance en cours au format d'une séance (réécrite 0,6 s après chaque changement, onglet
 Analyse et vraie photo seulement) : si la page a été fermée sans « Enregistrer », elle est rangée dans l'historique à l'ouverture
-suivante et un cadre le dit. Elle est effacée dès que la séance est enregistrée ou vidée.
+suivante et un cadre le dit. Elle est effacée dès que la séance est enregistrée ou vidée. Depuis la v45, si la séance en cours
+prolonge une séance déjà enregistrée, le brouillon porte `brouillonDe` (son identifiant) et la reprise met à jour cette séance
+(coups et séries, le reste tel qu'enregistré) au lieu d'en ajouter une ; seuls les coups et les séries font un brouillon (changer de
+tireur ou d'arme, non) ; un brouillon que le stockage refuse de ranger n'est jamais effacé et repasse après chaque enregistrement réussi.
 Depuis la v15, une séance peut porter `tireur` : le nom d'un autre tireur. Les séances du propriétaire du
 téléphone (le premier de `c50_tireurs`) n'ont **pas** ce champ, celles d'avant la v15 non plus : elles suivent son
 nom même s'il le renomme. « Restaurer » reprend ses propres séances ; « Importer un tireur » range la sauvegarde
@@ -302,13 +305,15 @@ réécrire la référence pour faire passer un test, c'est perdre le garde-fou.
   sauf mise à jour arrivée dans cet intervalle). Le passage v38 → v39 suit encore la règle de la v38 : seuls `sw.js` et le
   numéro de version changent, un mélange à cette ouverture-là est sans effet. Vérifié dans Chromium, pas sur Samsung Internet.
 
-- Barre Stand (v44, écrans de 760 px de large au plus) : score de la série, total et fourchette, « ≈ N à vérifier », coups de la
-  dernière photo en − / + (appliqués 0,7 s après le dernier toucher, comme une saisie dans « Coups » : la détection de la photo
-  affichée est relancée), « Photo série N » (appareil photo direct, même chemin que « + Photo série suivante »), « Enregistrer »
-  (fait défiler jusqu'au cadre, n'enregistre pas seul). Écran gardé allumé (Wake Lock) tant qu'une vraie photo est dans l'onglet
-  Analyse. Brouillon `c50_brouillon` (voir « Mise en ligne ») : une séance enregistrée puis modifiée redevient brouillon, et
-  serait rangée une deuxième fois (dans sa version modifiée) si la page était fermée sans nouvel enregistrement. Vérifié dans
-  Chromium à 360 px, Wake Lock simulé ; pas sur Samsung Internet (Wake Lock y existe depuis la version 14, selon caniuse et MDN).
+- Barre Stand (v44, revue en v45 ; écrans de 760 px de large au plus) : score de la série, total et fourchette, « ≈ N à vérifier »,
+  « Photo affichée : N coups ✎ » (mène au champ « Coups » pour corriger la photo affichée), coups de la PROCHAINE série en − / +
+  (v45, comme la maquette : rien n'est relancé sur la photo affichée ; le nombre passe dans « Coups » quand la photo suivante
+  arrive, par la barre ou par les boutons de la page), « Photo série N » (appareil photo direct, même chemin que « + Photo série
+  suivante », désactivée en revue d'une série ancienne d'un lot), « Enregistrer » (fait défiler jusqu'au cadre, n'enregistre pas
+  seul). Écran gardé allumé (Wake Lock) tant qu'une vraie photo est dans l'onglet Analyse. Brouillon `c50_brouillon` : voir
+  « Mise en ligne ». Depuis la v45, « Ajout en » passe sur la nouvelle série à chaque photo suivante (restait sur la série 1).
+  Vérifié dans Chromium à 360 px, Wake Lock simulé ; pas sur Samsung Internet (Wake Lock y existe depuis la version 14, selon
+  caniuse et MDN).
 
 ## À ne jamais faire
 
