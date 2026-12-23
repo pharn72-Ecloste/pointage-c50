@@ -1,13 +1,14 @@
 {
   // Vérification des types sans compilation (v38) : TypeScript lit le JavaScript et ses commentaires JSDoc, ne produit
   // aucun fichier. Un fichier n'est vérifié que s'il commence par // @ts-check : les modules de l'appli le seront un par
-  // un (lot 2 du plan de modernisation). Règles strictes : aucun type implicite, null vérifié, accès indexés vérifiés.
+  // un (lot 2 du plan de modernisation). Règles strictes : aucun type implicite, null vérifié.
+  // noUncheckedIndexedAccess n'est pas activé : sur les tableaux de pixels (Uint8Array…), chaque lecture demanderait une
+  // conversion explicite, illisible en JavaScript ; les bornes y sont vérifiées par les boucles et par le banc d'essai.
   "compilerOptions": {
     "allowJs": true,
     "checkJs": false,
     "noEmit": true,
     "strict": true,
-    "noUncheckedIndexedAccess": true,
     "noImplicitOverride": true,
     "noFallthroughCasesInSwitch": true,
     "exactOptionalPropertyTypes": true,
@@ -19,5 +20,5 @@
     "types": ["node"],
     "skipLibCheck": true
   },
-  "include": ["src/**/*.js", "tests/**/*.js", "tests/**/*.cjs"]
+  "include": ["src/**/*.js", "types/**/*.d.ts", "outils/**/*.cjs", "tests/**/*.js", "tests/**/*.cjs"]
 }

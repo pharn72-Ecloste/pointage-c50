@@ -34,6 +34,7 @@ pas à pas, sans jargon, et propose toujours le chemin le plus simple.
 | `tests/unit/*.test.js` | Tests unitaires `node:test` (score et règle du cordon, calage et perspective, vérification des séances importées, règles du dépôt). |
 | `tests/integration.test.cjs` | Tests dans Chromium : démarrage, hors ligne complet, page d'erreur 503, fichier piégé, restauration à l'identique, mise à jour sur réseau lent (v39 : jamais la nouvelle page avec d'anciens modules). |
 | `tsconfig.json` | Vérification des types (TypeScript sur le JavaScript, sans compilation) des fichiers marqués `// @ts-check`, en mode strict. Aucun `any`, `@ts-ignore` ni `@ts-nocheck`. |
+| `types/c50.d.ts`, `types/elements.d.ts` | Depuis la v40, types partagés (coup, calage, séance, état `state`…) et types des éléments de la page. `elements.d.ts` est généré par `node outils/elements.cjs` : **à relancer après tout ajout ou changement d'`id` dans `index.html`** (un test le vérifie). `$("id")` lève une erreur si l'élément manque ; pour un élément créé plus tard par le code (détail de l'historique), utiliser `$dyn("id")`, qui rend `null`. |
 | `tests/photos/` | Séances réelles : 02/10/2026 (9 mm, 10 m, 3 photos), 04/10/2026 (9 mm, 25 m, 2 photos, plus deux recadrages pour le calage), DDM4 .300 BLK (25 m, 3 photos de 5 coups ; la série 1 porte les annotations au pied à coulisse de l'utilisateur), 11/10/2026 (9 mm, 25 m, 5 photos : 10 + 5 + 5 + 5 + 5 coups), 23/10/2026 (P320 X-Carry, 9 mm, 15 m, fond bleu, 6 photos de 5 coups), 01/11/2026 (9 mm, 25 m, photos prises à l'oculaire d'une longue-vue, cible à 10 noir, 5 photos d'un coup), 06/11/2026 (9 mm, 25 m, images de la caméra en mode Longue-Vue ramenées à 2600 px, cible à 10 blanc, 30 photos d'un coup), 15/11/2026 (9 mm, 25 m, photos à travers la longue-vue ramenées à 2600 px, cible à 10 blanc, fond clair derrière la cible, 9 photos pour 15 coups), 20/11/2026 (P320 X-Carry, 9 mm, 15 m, fond bleu, 3 photos de 5 coups), 11/12/2026 (P320 X-Five, 9 mm, 15 m, fond bleu foncé, 3 photos : 5 + 4 + 11 coups), 13/12/2026 (P320 X-Carry, 9 mm, 15 m, une seule photo après 15 coups, grande déchirure dans le 10). |
 | `tests/direct-simule.cjs` | Direct Longue-Vue simulé sur une séance (images bruitées, caméra automatique ou figée), hors de `npm test`. |
 | `tests/direct-camera.cjs` | Direct de bout en bout avec caméra et micro simulés : délai entre un coup et son annonce, avec ou sans le bruit du coup, hors de `npm test`. |
@@ -50,8 +51,8 @@ puis propose la fusion.
 
 À chaque livraison :
 
-1. Incrémente le numéro de version affiché sous le titre : cherche `· v39` dans `src/historique.js`.
-2. Incrémente le nom du cache dans `sw.js` (`pointage-c50-v39`). Un test vérifie que les deux numéros sont égaux.
+1. Incrémente le numéro de version affiché sous le titre : cherche `· v40` dans `src/historique.js`.
+2. Incrémente le nom du cache dans `sw.js` (`pointage-c50-v40`). Un test vérifie que les deux numéros sont égaux.
 3. Dis à l'utilisateur quel numéro il doit lire sur son téléphone pour confirmer la mise à jour.
 
 Les séances sont stockées dans le `localStorage` du téléphone (`c50_seances`, `c50_settings`,
@@ -269,7 +270,10 @@ réécrire la référence pour faire passer un test, c'est perdre le garde-fou.
 - Modules (v38) : le JavaScript a été sorti de `index.html` tel quel, banc d'essai identique ligne pour ligne à la v37. L'ordre
   d'exécution du chargement change entre modules (dépendances croisées) : aucune erreur constatée dans Chromium, et aucun
   élément de la page ne reçoit le même événement depuis deux modules. Vérifié sur Chromium seulement, pas sur Samsung Internet.
-  Les modules de l'appli ne sont pas encore typés (`// @ts-check` absent) : c'est le lot 2 du plan de modernisation.
+  Typage (v40) : `commun`, `score`, `calage`, `donnees` et `main` sont vérifiés en mode strict (0 erreur, un test garde leur `// @ts-check`).
+  `detection`, `series`, `interface`, `historique` et `longue-vue` ne le sont pas encore (environ 1 100 erreurs à reprendre, suite du lot 2).
+  Le typage n'a changé aucun calcul : banc identique à la v37. Seuls ajouts au comportement : `$` et le canvas 2D absents lèvent une
+  erreur explicite au lieu d'un plantage plus loin, et une préférence `c50_hmetric` qui ne serait pas un texte est ignorée.
 
 - Coquille du service worker (v39) : une ouverture en ligne retélécharge la page et les 10 modules (environ 270 Ko, sans
   réécriture sur le téléphone s'ils n'ont pas changé). Une mise à jour arrivée en plus de 3 s ne sert qu'à l'ouverture suivante.

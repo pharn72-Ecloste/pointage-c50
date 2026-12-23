@@ -1,7 +1,14 @@
+// @ts-check
 // Pointage C50 : module « score ». Code sorti tel quel de index.html en v38 (modules natifs, sans compilation).
 import { MOA_PER_MRAD, R_X, ZONE_W } from "./commun.js";
 
 // ---------- scoring ----------
+/**
+ * Points d'un impact selon la règle du cordon (bord de l'ogive).
+ * @param {number} rmm distance du centre de l'impact au centre de la cible, mm
+ * @param {number} cal diamètre de l'ogive, mm
+ * @returns {{pts: number, dec: number, x: boolean}}
+ */
 function scoreOf(rmm, cal){
   const s = rmm - cal/2;            // bord du trou le plus proche du centre
   if (s > 10*ZONE_W) return {pts:0, dec:0, x:false};
@@ -12,10 +19,13 @@ function scoreOf(rmm, cal){
 }
 
 // Intervalle de confiance à 95 % d'un écart-type (loi du χ², approximation de Wilson-Hilferty)
+/** @param {number} df @param {number} z */
 function chi2q(df, z){ const a = 2/(9*df); return df*Math.pow(1 - a + z*Math.sqrt(a), 3); }
+/** @param {number | null | undefined} sd @param {number} df @returns {[number, number] | null} */
 function sigmaCI(sd, df){ if (!(df>=2) || sd==null) return null; return [sd*Math.sqrt(df/chi2q(df, 1.959964)), sd*Math.sqrt(df/chi2q(df, -1.959964))]; }
 // Points d'un impact : calculés, sauf si le tireur les a corrigés à la jauge (p.o).
 // near = distance en mm entre le bord du trou et le cordon le plus proche : en dessous de 0,4 mm, le calcul ne tranche pas.
+/** @param {Coup} p @param {number} cal diamètre de l'ogive, mm @returns {PointsCoup} */
 function scoreShot(p, cal){
   const r = Math.hypot(p.x, p.y), a = scoreOf(r, cal), sEdge = r - cal/2;
   // v36 : le cordon du centre (0) n'existe pas (un coup à 0,3 mm du centre affichait « ≈ ») ; le cordon du 10 intérieur (12,5 mm)
@@ -24,10 +34,21 @@ function scoreShot(p, cal){
   if (p.o == null) return {...a, auto:a.pts, near, forced:false};
   return {pts:p.o, dec: p.o > a.pts ? p.o : Math.min(10.9, p.o + 0.9), x: p.o === 10 && a.x, auto:a.pts, near, forced:true};
 }
+/** @param {CoupSauve[]} sh @returns {Coup[]} */
 const toPts = sh => sh.map(([x,y,sr,o]) => o != null ? {x, y, o} : {x, y});
+/**
+ * @param {Coup[]} shots
+ * @param {number} cal diamètre de l'ogive, mm
+ * @param {number} dist distance de tir, m (0 ou absente : pas de conversion en mrad ni en MOA)
+ * @returns {Stats}
+ */
 function computeStats(shots, cal, dist){
   const n = shots.length;
-  const out = {n, total:0, dec:0, x:0};
+  const k = dist > 0 ? 1/dist : null;   // mm/m = mrad
+  /** @type {Stats} */
+  const out = {n, total:0, dec:0, x:0,
+    toMrad: v => (k==null||v==null) ? null : v*k,
+    toMoa: v => (k==null||v==null) ? null : v*k*MOA_PER_MRAD};
   shots.forEach(p => { const sc = scoreShot(p, cal); out.total += sc.pts; out.dec += sc.dec; if (sc.x) out.x++; });
   if (!n) return out;
   const mx = shots.reduce((a,p)=>a+p.x,0)/n, my = shots.reduce((a,p)=>a+p.y,0)/n;
@@ -40,23 +61,28 @@ function computeStats(shots, cal, dist){
     out.sdr = Math.hypot(out.sdx, out.sdy); out.mr = mr/n; out.es = es;
     out.sdrCI = n >= 3 ? sigmaCI(out.sdr, 2*(n-1)) : null;
   }
-  const k = dist > 0 ? 1/dist : null;   // mm/m = mrad
-  out.toMrad = v => (k==null||v==null) ? null : v*k;
-  out.toMoa = v => (k==null||v==null) ? null : v*k*MOA_PER_MRAD;
-  return out;
+  return out;   // v40 : toMrad et toMoa sont posés à la création (même calcul, l'objet est complet dès le départ)
 }
 
 // ---------- coups écartés (fliers) ----------
 // Centre robuste = médiane des x et des y. Si les impacts suivent une loi normale circulaire,
 // la distance au centre suit une loi de Rayleigh : médiane = 1,1774 σ, et P(r > 3σ) ≈ 1 %.
 // Un impact au-delà de 3σ est donc très probablement une faute de tir plutôt que la dispersion normale.
+/** @type {Record<number, string>} */
 const CLOCK_R = {
   12:"poignet qui remonte : anticipation du recul", 1:"talon de la main qui pousse : anticipation", 2:"talon de la main qui pousse : anticipation",
   3:"pouce qui pousse, ou pas assez de doigt sur la détente", 4:"main qui se crispe au départ du coup", 5:"main qui se crispe au départ du coup",
   6:"poignet qui plonge : anticipation vers le bas", 7:"coup de doigt : lâcher brutal, détente arrachée", 8:"coup de doigt : lâcher brutal, détente arrachée",
   9:"trop de doigt sur la détente", 10:"suivi insuffisant, bras qui bouge au départ", 11:"suivi insuffisant, bras qui bouge au départ"
 };
+/** @param {number[]} a */
 const median = a => { const b = a.slice().sort((x,y)=>x-y), m = b.length>>1; return b.length%2 ? b[m] : (b[m-1]+b[m])/2; };
+/**
+ * @param {Coup[]} shots
+ * @param {number} cal diamètre de l'ogive, mm
+ * @param {number} dist distance, m
+ * @param {string} hand "droite" ou "gauche"
+ */
 function analyzeFliers(shots, cal, dist, hand){
   const n = shots.length; if (n < 5) return null;
   const cx = median(shots.map(p=>p.x)), cy = median(shots.map(p=>p.y));
@@ -65,9 +91,10 @@ function analyzeFliers(shots, cal, dist, hand){
   const flags = r.map(v => v > lim);
   const core = shots.filter((p,i)=>!flags[i]);
   const cs = computeStats(core, cal, dist);
+  /** @type {{i: number, d: number, ratio: number, hour: number, label: string | undefined}[]} */
   const fl = [];
   shots.forEach((p,i) => { if (!flags[i]) return;
-    const dx = p.x - cs.mx, dy = p.y - cs.my;
+    const dx = p.x - (cs.mx ?? NaN), dy = p.y - (cs.my ?? NaN);   // core n'est jamais vide (au moins la moitié des coups sous la médiane)
     let deg = (90 - Math.atan2(dy,dx)*180/Math.PI + 360) % 360, h = Math.round(deg/30) % 12; if (h===0) h = 12;
     const hr = hand === "gauche" ? (12 - h) || 12 : h;   // miroir pour un gaucher
     fl.push({i, d: Math.hypot(dx,dy), ratio: r[i]/sigma, hour:h, label: CLOCK_R[hr]});

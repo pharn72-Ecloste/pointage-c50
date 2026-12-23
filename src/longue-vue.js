@@ -12,7 +12,10 @@ import { esc } from "./donnees.js";
 // état du mode longue-vue (déclaré ici : showTab peut être appelé au chargement)
 let lvStream = null, lvVoiceEnabled = true, lvWatching = false, lvTimer = null, lvBusy = false, lvPending = null, lvFails = 0, lvRef = false, lvCircle = null, lvRefMes = null;
 const LV_PERIOD = 3000, LV_MATCH_MM = 4, LV_CONFIRM = window.__lvConfirm != null ? +window.__lvConfirm : 3;   // un trou n'est annoncé qu'après 3 images de suite
-let lvSon = null, lvSonErr = "", lvAnnonces = [];   // v34 : micro (bruit du coup) et séries annoncées en direct
+/** @typedef {{st: MediaStream, ctx: AudioContext, an: AnalyserNode, buf: Float32Array, fond: number | null, last: number, n: number, attente: boolean}} MicroCoup */
+/** @type {MicroCoup | null} */
+let lvSon = null;
+let lvSonErr = "", lvAnnonces = [];   // v34 : micro (bruit du coup) et séries annoncées en direct
 let lvTouched = false;      // le mode direct a changé la photo pendant que l'onglet Analyse était caché : recadrer au retour
 function showTab(t){
   ["an","hi","lv"].forEach(k => { $("tab-"+k).setAttribute("aria-selected", t===k); $("view-"+k).hidden = t!==k; });
