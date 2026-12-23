@@ -585,9 +585,14 @@ Cas limites dont le comportement change (tous sur des situations qui plantaient 
 - `c50_lvcam` et `c50_settings` sont relus champ par champ : un champ du mauvais type est ignoré au lieu d'être injecté dans la page.
 - Une séance stockée illisible (pas un objet, ou sans tableau `shots`) est mise de côté, hors de l'historique, et réécrite telle quelle
   à chaque enregistrement : rien n'est effacé. Avant, elle restait dans la liste, où l'absence de coups pouvait faire planter l'affichage.
+  Une valeur de `c50_seances` qui ne serait pas une liste est gardée de la même façon au lieu d'être écrasée.
 - Armes d'une sauvegarde : `cal` ou `dist` manquants deviennent "" (`armeLue`), comme une arme créée dans l'appli.
 - Pincement à deux doigts : si un doigt se lève, l'autre ne fait plus rien jusqu'au lâcher (avant : une erreur à chaque mouvement).
 - `$type`, `ctx2d` : un élément ou un canvas 2D absent lève une erreur nommée au lieu d'un plantage plus loin.
+
+Banc identique à la v37 ligne pour ligne ; tests unitaires 26 sur 26, intégration 6 sur 6. Vérifié dans Chromium : détail de
+l'historique (6 boutons), ajout d'un impact au toucher puis annulation, correction à la jauge, enregistrement d'une séance avec une
+entrée illisible gardée, sans erreur.
 
 ## Pistes d'évolution
 
