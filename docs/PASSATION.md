@@ -637,6 +637,12 @@ Demandé par l'utilisateur après la maquette du mode « Stand » (deux versions
   12 coups à vérifier. Seuil plus large pour les trous découpés : inutile (écart radial médian 0,33 mm contre 0,21 mm, 95 % à
   1,6 contre 1,4 mm). Vrai score dans la fourchette : 17 séries sur 18, 18 avec les non localisés. 3 séries ont un trou manqué
   et un faux trou de même valeur : la fourchette tombe juste par chance.
+- Contrôle (autre fil) : à la fin d'un import par lot, « Coups » reprenait sa valeur d'avant le lot (défaut de la v29), et la
+  fourchette oubliait le coup non localisé de la dernière série. Corrigé : « Coups » reprend les coups de la dernière photo
+  analysée ; test d'intégration sur le 11/12 (échoue sans le correctif). 11/12 : « entre 176 et 187 · 1 coup à vérifier · 1 non
+  localisé », vrai score 187 (sauvegarde de l'utilisateur). Il tombe pile sur le haut de la fourchette, et par compensation : la
+  série 3 a 2 trous manqués (+20) et 1 faux trou (−10), l'appli ne voit qu'un coup non localisé (+10). Avec un faux trou de moins
+  de valeur, le vrai score sortirait de la fourchette : c'est la limite écrite dans l'appli.
 - Aucun changement de détection : banc identique.
 
 ## Pistes d'évolution

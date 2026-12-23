@@ -396,7 +396,10 @@ $("lotGo").onclick = async () => {
       its[i].found = state.holes.filter(h => (h.s||0) === state.curSeries && !h.est).length;   // estimés exclus : à vérifier
     }
   } catch(err){ $("lotProg").textContent = `Analyse arrêtée. ${msgErreur(err)} Retire cette photo de la liste.`; l.running = false; $("lotGo").disabled = false; verrou(false); return; }
-  $("fShots").value = fs0; l.running = false; verrou(false);
+  // v43 : « Coups » reprend les coups annoncés de la dernière photo analysée (et non la valeur d'avant le lot) : la fourchette
+  // compte ainsi ses coups non localisés, comme après « Photo série suivante » (contrôle v43, 11/12).
+  const der = its[its.length - 1];
+  $("fShots").value = der ? String(der.coups) : fs0; l.running = false; verrou(false);
   l.k = its.length - 1; l.hidden = []; $("lotBox").hidden = true;
   lotShowNav(); refresh(); $("fAddSer").value = String(l.k);
   $("hint").innerHTML = `<b>${its.length} séries analysées en ${((performance.now() - tLot)/1000).toFixed(1).replace(".", ",")} s.</b> Passe-les en revue avec ◀ ▶ : chaque série s'affiche sur sa photo, les impacts plus anciens en gris. Le signe ⚠ marque une série où le nombre de trous trouvés diffère des coups annoncés.`;

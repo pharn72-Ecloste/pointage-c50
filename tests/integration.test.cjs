@@ -197,6 +197,27 @@ function remplace(f, avant, apres) {
   fs.writeFileSync(f, s.replace(avant, apres));
 }
 
+test("import par lot (contrôle v43) : « Coups » reprend la dernière photo, la fourchette compte son coup non localisé", async () => {
+  const { contexte, page, erreurs } = await ouvrir();
+  const photos = [1, 2, 3].map(i => path.join(RACINE, "tests", "photos", `2026-12-11_photo${i}.jpg`));
+  await page.fill("#fShots", "5");
+  await page.setInputFiles("#fileLot", photos);
+  await page.evaluate(() => document.querySelectorAll("#lotList input[data-c]").forEach((e, i) => {
+    if (!(e instanceof HTMLInputElement)) return;
+    e.value = String([5, 4, 11][i]); e.dispatchEvent(new Event("input", { bubbles: true }));
+  }));
+  await page.click("#lotGo");
+  await page.waitForFunction(() => document.getElementById("lotBox")?.hidden === true, null, { timeout: 120000 });
+  assert.equal(await page.inputValue("#fShots"), "11");
+  // 11/12 en v42 : 10 trous trouvés en série 3 pour 11 coups annoncés ; vrai score 187 (sauvegarde de l'utilisateur)
+  const r = await page.evaluate(() => document.getElementById("sRange")?.textContent || "");
+  assert.match(r, /1 non localisé/);
+  const m = r.match(/entre (\d+) et (\d+)/);
+  assert.ok(m && +m[1] <= 187 && 187 <= +m[2], r);
+  assert.deepEqual(erreurs, []);
+  await contexte.close();
+});
+
 test("mise à jour sur réseau lent : jamais la nouvelle page avec d'anciens modules (v39)", async () => {
   // A = l'appli telle quelle ; B = une version suivante simulée dont main.js importe un nom que seul le nouveau commun.js
   // exporte. Si un ancien commun.js du cache se mêle aux nouveaux fichiers, le module ne se charge pas : page blanche.

@@ -24,7 +24,7 @@ function chi2q(df, z){ const a = 2/(9*df); return df*Math.pow(1 - a + z*Math.sqr
 /** @param {number | null | undefined} sd @param {number} df @returns {[number, number] | null} */
 function sigmaCI(sd, df){ if (!(df>=2) || sd==null) return null; return [sd*Math.sqrt(df/chi2q(df, 1.959964)), sd*Math.sqrt(df/chi2q(df, -1.959964))]; }
 // Points d'un impact : calculés, sauf si le tireur les a corrigés à la jauge (p.o).
-// near = distance en mm entre le bord du trou et le cordon le plus proche : en dessous de 0,4 mm, le calcul ne tranche pas.
+// near = distance en mm entre le bord du trou et le cordon le plus proche ; sous DOUTE_MM (1 mm, v43), le coup est « à vérifier ».
 /** @param {Coup} p @param {number} cal diamètre de l'ogive, mm @returns {PointsCoup} */
 function scoreShot(p, cal){
   const r = Math.hypot(p.x, p.y), a = scoreOf(r, cal), sEdge = r - cal/2;
