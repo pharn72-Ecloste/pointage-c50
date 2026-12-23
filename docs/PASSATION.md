@@ -698,6 +698,21 @@ de la barre) : 302 px de haut, rien ne déborde. Plein soleil : non mesurable ic
 L'écran n'est plus gardé allumé après « Enregistrer » (relevé au contrôle de la v45), jusqu'à la photo suivante.
 Aucun changement de détection ni de données : banc identique.
 
+## v47 (23/12/2026) : page sous les barres d'Android
+
+Retour de l'utilisateur en v46 sur le S21 : « la mise en page est en dessous de ligne de commande android ainsi que le haut ».
+- Cause retenue : la balise viewport portait `viewport-fit=cover` (depuis longtemps, pensé pour l'iPhone). Avec elle, le navigateur
+  dessine la page bord à bord, sous la barre d'état et la barre de navigation ; la page doit alors se décaler elle-même avec
+  `env(safe-area-inset-*)`, qui peut valoir 0 (pas de garantie trouvée pour Samsung Internet ni pour l'appli installée). Le guide
+  « Chrome on Android edge-to-edge migration guide » (Chrome 135, février 2025) dit que la page ne descend sous la barre de
+  navigation que si elle le demande par `viewport-fit=cover`. Sans elle, le navigateur garde la page entre ses barres : rien à
+  compenser, aucun vide ajouté. Les `env()` restent (ils valent 0) ; un test empêche le retour de `viewport-fit=cover`.
+- La barre Stand s'efface quand un champ a le clavier (focus), pour ne cacher ni le champ ni le clavier.
+- Défaut de la v46 trouvé au contrôle : un `</div>` en trop après la barre Stand sortait les onglets Longue-Vue et Historique de
+  `.wrap` ; retiré, un test vérifie l'équilibre des `<div>`. Le verrou visuel de la barre pendant un lot visait encore la
+  classe de la v45 (`.stand-act`) : il vise les lignes de la v46.
+- Non vérifié sur le téléphone : Chromium de bureau ne reproduit pas les barres d'Android. Banc identique.
+
 ## Pistes d'évolution
 
 L'utilisateur a dit avoir des idées d'évolution sans les avoir encore détaillées : demande-les lui avant de

@@ -90,6 +90,13 @@ async function ecranAllume(){
 document.addEventListener("visibilitychange", ecranAllume);
 new MutationObserver(ecranAllume).observe($("view-an"), {attributes: true, attributeFilter: ["hidden"]});
 
+// v47 : clavier ouvert (saisie d'un champ) : la barre s'efface, pour ne pas cacher le champ ni le clavier ; elle revient ensuite
+/** @param {EventTarget | null} t */
+const saisie = t => t instanceof HTMLTextAreaElement || t instanceof HTMLSelectElement
+  || (t instanceof HTMLInputElement && !["file", "checkbox", "radio", "button", "range", "color"].includes(t.type));
+document.addEventListener("focusin", e => { if (saisie(e.target)) $("standBar").classList.add("clavier"); });
+document.addEventListener("focusout", e => { if (saisie(e.target)) $("standBar").classList.remove("clavier"); });
+
 surRefresh(majBarre);
 majBarre();
 
