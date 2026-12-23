@@ -687,6 +687,17 @@ La v44 a été fusionnée pendant son contrôle ; il l'a gardée (aucune séance
   11) : « entre 176 et 187 · 1 coup à vérifier · 1 non localisé », comme l'import par lot.
 - Aucun changement de détection : banc identique.
 
+## v46 (23/12/2026) : barre Stand lisible
+
+Demandé par l'utilisateur : la barre « ne me gêne pas mais pas très lisible et accessible ». Mesures v45 à 360 × 800 (taille du
+S21) : libellés de 11 à 13 px en gris (#77817D, contraste 4:1 sur blanc, sous le minimum de 4,5:1), − / + de 42 px de large, total
+et fourchette sur une ligne de 12 px. v46 : trois lignes hiérarchisées (score, actions secondaires, geste principal), libellés en
+--ink-2 (7,9:1), chiffres de 30 px, total incertain écrit « 96–97 » (le maximum et le texte « entre … et … » restent dans la carte
+Points), « ≈ à vérifier » en texte foncé bordé d'orange, cibles de 48 à 56 px. Police à 130 % (simulée en multipliant les tailles
+de la barre) : 302 px de haut, rien ne déborde. Plein soleil : non mesurable ici ; le contraste est le seul indicateur.
+L'écran n'est plus gardé allumé après « Enregistrer » (relevé au contrôle de la v45), jusqu'à la photo suivante.
+Aucun changement de détection ni de données : banc identique.
+
 ## Pistes d'évolution
 
 L'utilisateur a dit avoir des idées d'évolution sans les avoir encore détaillées : demande-les lui avant de

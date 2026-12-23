@@ -3,10 +3,11 @@
 // total toujours visibles, coups de la prochaine série en − / +, photo de la série suivante en un toucher, écran gardé allumé.
 // Elle ne calcule rien de neuf : elle reprend les champs et les boutons de la page (fShots, fileCam, fourchette du score).
 // v45 : − / + règle la série À VENIR, comme la maquette validée (en v44 il réglait la photo affichée et relançait sa détection).
-// Le nombre de coups de la photo affichée se corrige par « Photo affichée : N coups ✎ », qui mène au champ « Coups ».
+// Le nombre de coups de la photo affichée se corrige par « Photo : N coups ✎ », qui mène au champ « Coups ».
 import { $, $type, calMm, nbCoups, state } from "./commun.js";
 import { fourchette, scoreShot } from "./score.js";
 import { currentShots, lot, occupe, surAvantPhoto, surRefresh } from "./interface.js";
+import { apresEnregistrer } from "./historique.js";
 
 /** @type {number | null} coups annoncés pour la prochaine photo, choisis en − / + (null : comme la photo affichée) */
 let nbProchain = null;
@@ -21,14 +22,18 @@ function majBarre(){
   const fo = fourchette(shots, cal, Math.max(0, miss));
   let ser = 0;
   shots.forEach((p, i) => { if ((state.holes[i]?.s||0) === cur) ser += scoreShot(p, cal).pts; });
+  // v46 : deux nombres seulement, en gros ; un total incertain s'écrit « 96–97 » (le détail reste dans la carte Points)
   const sc = $("stScore");
-  if (state.sample) sc.innerHTML = `<span class="muted">Exemple affiché · prends la photo de ta cible</span>`;
-  else sc.innerHTML = `<span><b>${ser}</b> <span class="muted">série ${cur+1}</span></span>`
-    + `<span><b>${fo.total}</b> <span class="muted">/ ${shots.length*10} au total${fo.lo !== fo.hi ? ` · entre ${fo.lo} et ${fo.hi}` : ""}${miss > 0 ? ` · ${miss} non localisé${miss>1?"s":""}` : miss < 0 ? ` · ${-miss} de trop` : ""}</span></span>`;
+  if (state.sample) sc.innerHTML = `<span class="ex">Exemple affiché · prends la photo de ta cible</span>`;
+  else sc.innerHTML = `<span class="v"><span class="l">Série ${cur+1}</span><b>${ser}</b></span>`
+    + `<span class="v"><span class="l">Total</span><b>${fo.lo !== fo.hi ? `${fo.lo}–${fo.hi}` : fo.total}</b></span>`;
+  sc.setAttribute("aria-label", state.sample ? "Exemple" : `Série ${cur+1} : ${ser} points. Total ${fo.lo !== fo.hi ? `entre ${fo.lo} et ${fo.hi}` : fo.total} sur ${shots.length*10}. Voir le détail.`);
   const d = $("stDoute"), nd = fo.doutes.length;
   d.hidden = state.sample || !nd; d.textContent = `≈ ${nd} à vérifier`;
   const c = $("stCorr");
-  c.hidden = state.sample; c.textContent = `Photo affichée : ${nS ? nS + " coup" + (nS>1?"s":"") : "coups ?"} ✎`;
+  c.hidden = state.sample; c.classList.toggle("manque", miss !== 0);
+  c.textContent = `Photo : ${nS ? nS + " coup" + (nS>1?"s":"") : "coups ?"}`
+    + (miss > 0 ? `, ${miss} non localisé${miss>1?"s":""}` : miss < 0 ? `, ${-miss} de trop` : "") + " ✎";
   const go = $type("stGo", HTMLLabelElement);
   // v45 : en revue d'une série ancienne d'un lot, pas de photo suivante (comme « + Photo série suivante », caché)
   const revue = !state.sample && $("bNext").hidden === true;
@@ -67,9 +72,12 @@ $("stSave").addEventListener("click", () => voir("bSave"));
 // Écran gardé allumé (API Wake Lock) tant qu'une vraie photo est analysée dans l'onglet Analyse et que la page est visible.
 // Le navigateur le relâche seul quand la page passe en arrière-plan : on le redemande au retour.
 /** @type {WakeLockSentinel | null} */ let verrouEcran = null;
+// v46 : après « Enregistrer », l'écran suit de nouveau le réglage du téléphone, jusqu'à la photo suivante
+/** @type {HTMLCanvasElement | null} */ let imgEnregistree = null;
+apresEnregistrer.push(() => { imgEnregistree = state.img; ecranAllume(); });
 let demande = false;
 async function ecranAllume(){
-  const veut = !document.hidden && !$("view-an").hidden && !!state.img && !state.sample;
+  const veut = !document.hidden && !$("view-an").hidden && !!state.img && !state.sample && state.img !== imgEnregistree;
   if (!("wakeLock" in navigator)) return;
   if (veut && !verrouEcran && !demande){
     demande = true;

@@ -252,19 +252,19 @@ test("barre Stand (v44) : score en bas d'écran, coups en − / +, écran allum�
   await page.setInputFiles("#fileNextCam", photo(2)); await serie(1);
   // 20/11, série 2 : 47 points, coup 9 à 0,45 mm du cordon 9/10 (mesuré en v43)
   let b = await barre();
-  assert.match(b.score, /47 série 2 96 \/ 100 au total · entre 96 et 97/);
+  assert.match(b.score, /Série 2 47 Total 96–97/);
   assert.equal(b.doute, "≈ 1 à vérifier");
   assert.equal(b.go, "Photo série 3");
   assert.equal(b.verrous, 1);
   await page.setInputFiles("#fileNextCam", photo(3)); await serie(2);
   b = await barre();
-  assert.match(b.score, /46 série 3 142 \/ 150 au total · entre 142 et 143/);
+  assert.match(b.score, /Série 3 46 Total 142–143/);
   // − / + (v45) : règle la prochaine série seulement ; la photo affichée et ses points ne bougent pas
   await page.tap("#stPlus"); await page.tap("#stPlus");
   assert.equal(await page.textContent("#stNb"), "7");
   await page.waitForTimeout(1000);
   assert.equal(await page.inputValue("#fShots"), "5");
-  assert.match((await barre()).score, /46 série 3 142 \/ 150/);
+  assert.match((await barre()).score, /Série 3 46 Total 142–143/);
   await page.tap("#stMoins"); await page.tap("#stMoins");
   assert.equal(await page.textContent("#stNb"), "5");
   // onglet Historique : l'écran n'est plus gardé allumé ; retour à l'analyse : il l'est de nouveau
@@ -286,10 +286,16 @@ test("barre Stand (v44) : score en bas d'écran, coups en − / +, écran allum�
   await page.tap("#stSave");
   await page.click("#bSave");
   await page.waitForFunction(() => /enregistrée/.test(document.getElementById("saveMsg")?.textContent || ""));
+  // v46 : séance enregistrée, l'écran n'est plus gardé allumé ; une nouvelle photo le reprend
+  await page.waitForFunction(() => /** @type {Window & { __verrous?: { actifs: number } }} */ (window).__verrous?.actifs === 0);
+  await page.setInputFiles("#fileNextCam", photo(2));
+  await page.waitForFunction(() => /** @type {{ curSeries: number } | undefined} */ (window.__c50?.state)?.curSeries === 1, null, { timeout: PRET_MS });
+  await page.waitForFunction(() => /** @type {Window & { __verrous?: { actifs: number } }} */ (window).__verrous?.actifs === 1);
+  await page.click("#bSave");
   await page.waitForTimeout(900);
   await page.reload(); await appliPrete(page); await page.waitForTimeout(500);
   h = await seances();
-  assert.equal(h.length, 2);
+  assert.equal(h.length, 3);   // deux « Enregistrer » explicites : deux séances, comme avant la v44
   assert.equal(await page.isHidden("#brouillonBox"), true);
   assert.deepEqual(erreurs, []);
   await contexte.close();
@@ -368,7 +374,7 @@ test("v45 : − / + règle la prochaine série (comme la maquette) ; « Ajout en
   // même résultat que l'import par lot du 11/12 (contrôle v43), vrai score 187
   const r = await page.evaluate(() => document.getElementById("sRange")?.textContent || "");
   assert.match(r, /entre 176 et 187 · 1 coup à vérifier · 1 non localisé/);
-  assert.equal(await page.textContent("#stCorr"), "Photo affichée : 11 coups ✎");
+  assert.equal(await page.textContent("#stCorr"), "Photo : 11 coups, 1 non localisé ✎");
   await page.tap("#stCorr");
   assert.equal(await page.evaluate(() => document.activeElement?.id), "fShots");
   // enregistrée puis rechargée : une seule séance

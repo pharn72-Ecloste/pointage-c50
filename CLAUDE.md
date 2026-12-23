@@ -51,8 +51,8 @@ puis propose la fusion.
 
 À chaque livraison :
 
-1. Incrémente le numéro de version affiché sous le titre : cherche `· v45` dans `src/historique.js`.
-2. Incrémente le nom du cache dans `sw.js` (`pointage-c50-v45`). Un test vérifie que les deux numéros sont égaux.
+1. Incrémente le numéro de version affiché sous le titre : cherche `· v46` dans `src/historique.js`.
+2. Incrémente le nom du cache dans `sw.js` (`pointage-c50-v46`). Un test vérifie que les deux numéros sont égaux.
 3. Dis à l'utilisateur quel numéro il doit lire sur son téléphone pour confirmer la mise à jour.
 
 Les séances sont stockées dans le `localStorage` du téléphone (`c50_seances`, `c50_settings`,
@@ -312,6 +312,11 @@ réécrire la référence pour faire passer un test, c'est perdre le garde-fou.
   suivante », désactivée en revue d'une série ancienne d'un lot), « Enregistrer » (fait défiler jusqu'au cadre, n'enregistre pas
   seul). Écran gardé allumé (Wake Lock) tant qu'une vraie photo est dans l'onglet Analyse. Brouillon `c50_brouillon` : voir
   « Mise en ligne ». Depuis la v45, « Ajout en » passe sur la nouvelle série à chaque photo suivante (restait sur la série 1).
+  v46 (demande de l'utilisateur : « pas très lisible et accessible ») : trois lignes, score (« Série N » et « Total » en 30 px, total
+  incertain écrit « 96–97 »), actions secondaires (« Photo : N coups ✎ », « Enregistrer »), geste principal (− / + et photo).
+  Mesuré à 360 × 800 : textes de 13 à 30 px (11 à 22 px en v45), contraste ≥ 7,3:1 sauf le bouton photo (4,9:1, blanc sur orange,
+  18 px gras ; 4:1 pour les libellés gris de la v45), cibles de 48 à 56 px (42 px pour − / +) ; hauteur 183 px (169 en v45), 302 px
+  avec la police à 130 %, sans rien qui déborde. L'écran n'est plus gardé allumé après « Enregistrer », jusqu'à la photo suivante.
   Vérifié dans Chromium à 360 px, Wake Lock simulé ; pas sur Samsung Internet (Wake Lock y existe depuis la version 14, selon
   caniuse et MDN).
 

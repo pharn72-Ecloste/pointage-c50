@@ -186,25 +186,31 @@ table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
 .stand{display:none}
 .brouillon{margin:0 0 12px;padding:10px 12px;border:1px solid var(--warn);border-radius:var(--r);background:var(--surface);font-size:13px;line-height:1.5}
 @media (max-width:760px){
-  #view-an{padding-bottom:210px}
+  #view-an{padding-bottom:230px}
   .stand{display:flex;flex-direction:column;gap:6px;position:fixed;left:0;right:0;bottom:0;z-index:20;padding:8px 10px calc(8px + env(safe-area-inset-bottom,0px));background:var(--surface);border-top:1px solid var(--line-2);box-shadow:0 -4px 16px rgba(0,0,0,.12)}
   #view-an.occupe .stand-act{opacity:.45;pointer-events:none}
 }
-.stand-score{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center}
-.stand-score button{border:0;background:none;color:var(--ink);font:inherit;padding:0;cursor:pointer;text-align:left}
-.st-ser{flex:1 1 100%;display:flex;gap:12px;align-items:baseline;min-height:44px;flex-wrap:wrap;row-gap:0}
-.st-ser b{font-family:var(--mono);font-size:22px}
-.st-ser .muted{font-size:12px}
-.stand-score .st-corr{flex:1;min-height:44px;font-size:13px;color:var(--ink-2);text-decoration:underline dotted;text-underline-offset:3px}
-.stand-score .st-doute{flex:none;align-self:center;min-height:44px;padding:0 12px;border:1px solid var(--warn);border-radius:var(--r);color:var(--warn);font-weight:600}
-.stand-act{display:flex;gap:8px;align-items:center}
-.st-coups{display:flex;align-items:center;border:1px solid var(--line-2);border-radius:var(--r);flex:none}
-.st-coups button{width:42px;height:52px;border:0;background:none;color:var(--ink);font-size:24px;cursor:pointer}
-.st-nb{min-width:38px;text-align:center;font-size:11px;line-height:1.1;color:var(--muted)}
-.st-nb b{display:block;font-family:var(--mono);font-size:20px;color:var(--ink)}
-.st-go{flex:1;display:flex;align-items:center;justify-content:center;height:52px;border-radius:var(--r);background:var(--accent);color:var(--accent-ink);font-weight:600;font-size:15px;cursor:pointer;text-align:center;white-space:nowrap;padding:0 6px}
-.st-go.off{background:var(--surface-2);color:var(--muted);pointer-events:none;font-size:13px;white-space:normal}
-.st-save{flex:none;height:52px;padding:0 9px;border:1px solid var(--line-2);border-radius:var(--r);background:var(--surface);color:var(--ink);font:inherit;font-size:13px;cursor:pointer}
+/* v46 : barre relue pour le plein soleil et le pouce. Trois lignes : le score (gros chiffres, libellés foncés), les actions
+   secondaires (corriger la photo affichée, enregistrer), puis le geste principal (coups de la série à venir et photo). Textes de
+   14 px au moins, contraste ≥ 7:1 hors bouton photo, cibles d'au moins 48 px ; tout peut passer à la ligne si la police est agrandie. */
+.st-l1,.st-l2,.st-l3{display:flex;gap:8px;align-items:center}
+.stand button,.stand label{font-family:inherit;-webkit-tap-highlight-color:transparent}
+.st-ser{flex:1;display:flex;gap:4px 22px;align-items:flex-end;flex-wrap:wrap;min-height:48px;padding:0;border:0;background:none;color:var(--ink);text-align:left;cursor:pointer}
+.st-ser .v{display:flex;flex-direction:column;gap:2px}
+.st-ser .l{font-size:14px;font-weight:600;line-height:1.1;color:var(--ink-2)}
+.st-ser b{font-family:var(--mono);font-size:30px;line-height:1;color:var(--ink)}
+.st-ser .ex{font-size:15px;color:var(--ink-2)}
+.st-doute{flex:none;min-height:48px;padding:0 12px;border:2px solid var(--warn);border-radius:var(--r);background:var(--surface);color:var(--ink);font-size:15px;font-weight:700;cursor:pointer}
+.st-l2 button{min-height:48px;border:1px solid var(--line-2);border-radius:var(--r);background:var(--surface-2);color:var(--ink);font-size:15px;font-weight:600;cursor:pointer;padding:4px 12px}
+.st-corr{flex:1;text-align:left}
+.st-corr.manque{border-color:var(--warn)}
+.st-save{flex:none}
+.st-coups{display:flex;align-items:center;border:1px solid var(--line-2);border-radius:var(--r);flex:none;background:var(--surface-2)}
+.st-coups button{width:52px;min-height:56px;border:0;background:none;color:var(--ink);font-size:30px;line-height:1;cursor:pointer}
+.st-nb{min-width:52px;text-align:center;font-size:13px;font-weight:600;line-height:1.15;color:var(--ink-2)}
+.st-nb b{display:block;font-family:var(--mono);font-size:26px;color:var(--ink)}
+.st-go{flex:1;display:flex;align-items:center;justify-content:center;min-height:56px;border-radius:var(--r);background:var(--accent);color:var(--accent-ink);font-weight:700;font-size:18px;cursor:pointer;text-align:center;padding:4px 8px}
+.st-go.off{background:var(--surface-2);color:var(--ink-2);pointer-events:none;font-size:15px;font-weight:600}
 </style>
 
 <div class="wrap">
@@ -381,12 +387,15 @@ table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
       </div>
     </div>
     <div class="stand" id="standBar">
-      <div class="stand-score">
+      <div class="st-l1">
         <button class="st-ser" id="stScore" aria-label="Voir le détail des points"></button>
-        <button class="st-corr" id="stCorr" hidden></button>
         <button class="st-doute" id="stDoute" hidden></button>
       </div>
-      <div class="stand-act">
+      <div class="st-l2">
+        <button class="st-corr" id="stCorr" hidden></button>
+        <button class="st-save" id="stSave">Enregistrer</button>
+      </div>
+      <div class="st-l3">
         <div class="st-coups" role="group" aria-label="Coups de la prochaine série">
           <button id="stMoins" aria-label="Un coup de moins">−</button>
           <span class="st-nb"><b id="stNb">–</b><span id="stNbLab">coups</span></span>
@@ -394,8 +403,8 @@ table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
         </div>
         <label class="st-go" id="stGo" for="fileCam">Prendre la photo</label>
         <input id="fileNextCam" type="file" accept="image/*" capture="environment" hidden>
-        <button class="st-save" id="stSave">Enregistrer</button>
       </div>
+    </div>
     </div>
   </section>
   <!-- LONGUE-VUE / DIRECT -->
