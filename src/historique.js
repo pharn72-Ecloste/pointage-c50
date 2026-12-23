@@ -140,7 +140,7 @@ async function initStore(){
     const lu = seancesLues(ls.lire("c50_seances"));   // v42 : séances vérifiées ; un texte cassé est gardé, pas écrasé
     illisibles = lu.abimees;
     store = {kind:"local", sessions: lu.seances};
-    syncBase = window.claude ? "Historique local (cet appareil)" : "Données enregistrées sur cet appareil · v45";
+    syncBase = window.claude ? "Historique local (cet appareil)" : "Données enregistrées sur cet appareil · v46";
     setSync("local", syncBase);
     renderHistory();
   }
@@ -198,6 +198,8 @@ async function rangeSeance(doc, remplace){
   if (!persistSessions()){ store.sessions.pop(); throw {code: "stockage"}; }
   renderHistory(); return id;
 }
+/** @type {(() => void)[]} v46 : à faire après un enregistrement réussi (barre Stand : l'écran n'est plus gardé allumé) */
+const apresEnregistrer = [];
 async function saveSession(){
   if (occupe()) return;
   if (lot && lot.k !== lot.items.length - 1) await lotShow(lot.items.length - 1);   // revue d'un lot : tous les impacts
@@ -207,6 +209,7 @@ async function saveSession(){
   try {
     const id = await rangeSeance(doc);
     brouillonSauve(doc, id);
+    for (const f of apresEnregistrer) f();
     msg.className = "msg ok"; msg.textContent = `Séance enregistrée${curTireur > 0 ? " pour " + tireurs[curTireur].nom : ""} : ${doc.shots.length} impacts, ${computeStats(toPts(doc.shots), cal_mm, dist).total} points.`;
     $("fNote").value = "";
   } catch(e){
@@ -674,4 +677,4 @@ $("bImpOk").onclick = async () => {
   msg.className = "msg ok"; msg.textContent = `${added} séance${added>1?"s":""} de ${t.nom} ajoutée${added>1?"s":""}${skipped?` (${skipped} déjà présente${skipped>1?"s":""}, ignorée${skipped>1?"s":""})`:""}. Tes séances ne sont pas modifiées.${ecrit ? "" : " ⚠ Stockage refusé : non gardé après fermeture."}`;
 };
 
-export { armeCourante, nouvelleSeance, armeLabel, curTireur, initStore, loadSettings, markPreset, renderHistory, saveSettings, saveTireurs, tireurs, today };
+export { apresEnregistrer, armeCourante, nouvelleSeance, armeLabel, curTireur, initStore, loadSettings, markPreset, renderHistory, saveSettings, saveTireurs, tireurs, today };
