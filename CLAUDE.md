@@ -51,14 +51,17 @@ puis propose la fusion.
 
 À chaque livraison :
 
-1. Incrémente le numéro de version affiché sous le titre : cherche `· v41` dans `src/historique.js`.
-2. Incrémente le nom du cache dans `sw.js` (`pointage-c50-v41`). Un test vérifie que les deux numéros sont égaux.
+1. Incrémente le numéro de version affiché sous le titre : cherche `· v42` dans `src/historique.js`.
+2. Incrémente le nom du cache dans `sw.js` (`pointage-c50-v42`). Un test vérifie que les deux numéros sont égaux.
 3. Dis à l'utilisateur quel numéro il doit lire sur son téléphone pour confirmer la mise à jour.
 
 Les séances sont stockées dans le `localStorage` du téléphone (`c50_seances`, `c50_settings`,
 `c50_hmetric`, et depuis la v15 `c50_tireurs` : la liste des tireurs et de leurs armes ; depuis la v16, chaque arme
 porte aussi `click` et `unit`, la valeur d'un clic de ses organes de visée ; depuis la v23, `c50_lvcam` garde l'objectif et le zoom choisis en mode Longue-Vue, et depuis la v32 `fige: false` si l'utilisateur a décoché « Figer la lumière et la mise au point », depuis la v34 `son: true` s'il a coché « Analyser aussitôt après le bruit d'un coup »). **Ne change jamais leur format sans conserver la lecture de l'ancien** : il n'existe
-aucune autre copie que les sauvegardes `.json` que l'utilisateur fait à la main. Une séance contient
+aucune autre copie que les sauvegardes `.json` que l'utilisateur fait à la main. Depuis la v42, toute lecture du stockage passe
+par `src/donnees.js` (`seancesLues`, `tireursLus`, `reglagesLus`, testés sous Node) : ce que l'appli a écrit ressort identique, une
+entrée illisible (ou un texte JSON cassé) est mise de côté dans `illisibles`, réécrite telle quelle en fin de `c50_seances`, signalée
+dans l'historique et sauvée dans le champ `abimees` de la sauvegarde `.json` (« Restaurer » la reprend). Une séance contient
 `shots: [[x, y, série, pointsCorrigés?], …]` en millimètres, origine au centre, y vers le haut.
 Depuis la v15, une séance peut porter `tireur` : le nom d'un autre tireur. Les séances du propriétaire du
 téléphone (le premier de `c50_tireurs`) n'ont **pas** ce champ, celles d'avant la v15 non plus : elles suivent son
@@ -263,7 +266,7 @@ réécrire la référence pour faire passer un test, c'est perdre le garde-fou.
   de GitHub Pages, ou une autre page du site, remplaçait l'appli hors ligne. Vérifié sur un serveur local avec Chromium, pas sur
   Samsung Internet.
 - Fichiers importés (v37, `nettoieSeance`) : une séance sans date AAAA-MM-JJ est ignorée ; les coups non numériques sont retirés,
-  les textes coupés à 200 caractères, les nombres invalides supprimés, `series` ramené entre le nombre de séries des coups et 1000.
+  les textes coupés à 200 caractères (la note à 10 000 depuis la v42), les nombres invalides supprimés, `series` ramené entre le nombre de séries des coups et 1000.
   Une sauvegarde faite par l'appli passe sans changement (15 séances du 15/11 vérifiées). Tout ce qui s'affiche passe par `esc`.
 - Pendant l'analyse d'un lot (v37), l'onglet Analyse et « Caler la cible » sont verrouillés : seul le cadre du lot reste actif.
 
@@ -275,6 +278,14 @@ réécrire la référence pour faire passer un test, c'est perdre le garde-fou.
   lèvent une erreur explicite si un élément ou le canvas 2D manque ; `c50_hmetric`, `c50_lvcam` et `c50_settings` sont relus champ
   par champ (un champ du mauvais type est ignoré) ; une séance stockée illisible est mise de côté et réécrite telle quelle, jamais
   effacée ; les armes d'une sauvegarde importée sont normalisées (`armeLue`). Vérifié sur Chromium, pas sur Samsung Internet.
+
+- Données entrantes (v42, lot 3) : stockage relu champ par champ (voir « Mise en ligne ») ; un tireur mal formé n'efface plus
+  les autres ; un clic écrit en texte (« 0,1 ») dans une sauvegarde est repris. Photos : refusées si le fichier est vide ou dépasse
+  40 Mo ; le type annoncé ne compte pas (une vraie photo peut arriver en « application/octet-stream »), le décodage tranche ;
+  lecture limitée à 20 s (`avecDelai`). Aucun texte du stockage n'est tronqué (`nettoieSeance(x, false)`). Caméra et micro : 60 s au plus pour s'ouvrir, demande
+  d'autorisation comprise ; une caméra ouverte trop tard est refermée. Saisies : distance hors de 1 à 3000 m comptée comme vide
+  (`distM`), coups annoncés bornés à 500 (`nbCoups`), clic hors de 0 à 100 ignoré (`clicVal`). Vérifié sur Chromium et sur les 7
+  sauvegardes réelles de `uploads` (relues à l'identique), pas sur Samsung Internet.
 
 - Coquille du service worker (v39) : une ouverture en ligne retélécharge la page et les 10 modules (environ 270 Ko, sans
   réécriture sur le téléphone s'ils n'ont pas changé). Une mise à jour arrivée en plus de 3 s ne sert qu'à l'ouverture suivante.

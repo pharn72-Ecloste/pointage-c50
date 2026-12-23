@@ -594,6 +594,35 @@ Banc identique à la v37 ligne pour ligne ; tests unitaires 26 sur 26, intégrat
 l'historique (6 boutons), ajout d'un impact au toucher puis annulation, correction à la jauge, enregistrement d'une séance avec une
 entrée illisible gardée, sans erreur.
 
+## v42 (23/12/2026) : validation aux frontières (lot 3 du plan de modernisation)
+
+Tout ce qui entre dans l'appli est vérifié : stockage du téléphone, base de la page hébergée par Claude, sauvegardes, photos,
+saisies, caméra et micro. Aucun calcul changé : banc identique à la v37.
+- Stockage : `ls.lire` distingue une clé absente d'un texte JSON cassé. Avant, un `c50_seances` cassé était remplacé par une liste
+  vide au premier enregistrement. Il est maintenant gardé entier comme séance abîmée. `seancesLues` passe chaque séance par
+  `nettoieSeance` (comme un fichier importé) ; une séance sans identifiant en reçoit un, stable (`x<rang>-<createdAt>`).
+- Séances abîmées : bandeau rouge en haut de l'historique, champ `abimees` dans la sauvegarde `.json`, repris par « Restaurer »
+  sans doublon. Une version plus ancienne ignore ce champ. Dans la page hébergée par Claude (base), elles ne sont pas réécrites.
+- Tireurs : `tireursLus` écarte un tireur sans nom et les armes sans nom, garde les autres. Avant, un seul tireur mal formé faisait
+  repartir de la liste par défaut, qui écrasait les vrais au premier enregistrement. Une arme sans clic (d'avant la v16) le reste,
+  pour que la reprise des anciens réglages fonctionne toujours.
+- Sauvegardes : clic écrit en texte repris (« 0.1 », « 0,1 ») ; unité autre que « moa » ramenée à « mrad » ; champs inconnus gardés.
+- Photos : refus avant décodage (fichier vide, plus de 40 Mo) et lecture limitée à 20 s, avec le nom du fichier dans le
+  message. Le type annoncé ne compte pas : le contrôle a montré qu'une photo en « application/octet-stream », que la v41
+  ouvrait, était refusée par la première version de la v42. Un fichier qui n'est pas une image échoue au décodage. Dans un lot, la photo fautive est nommée ; en revue ◀ ▶, une photo devenue illisible laisse la série affichée.
+- Caméra et micro : 60 s au plus (le temps de répondre à l'autorisation) ; `AudioContext.resume()`, qui peut rester en attente
+  sans fin sur Android sans toucher récent, est limité à 3 s et le statut dit alors « micro mis en pause par le navigateur ».
+  `AbortSignal.timeout` n'a pas servi : ni `getUserMedia` ni le décodage d'une image n'acceptent de signal d'abandon.
+- Saisies : `distM` (1 à 3000 m, sinon 0 = pas de conversion), `nbCoups` (0 à 500), `clicVal` (0 à 100, sinon aucun).
+- Textes : `nettoieSeance(x, false)` pour le stockage et la base : rien n'est tronqué. Le contrôle avait montré qu'une note de
+  plus de 200 caractères était coupée à la première réécriture. Fichier importé : note gardée jusqu'à 10 000 caractères, autres
+  textes à 200 comme en v37. « Importer un tireur » appelait `lu.map(nettoieSeance)`, qui aurait passé le rang comme 2e argument :
+  corrigé, repéré par la vérification des types.
+- Limite connue : si le premier tireur stocké est illisible, le suivant devient le propriétaire du téléphone.
+- Tests : `tests/unit/stockage.test.js` (13 tests) et deux tests d'intégration (stockage abîmé, photo en octet-stream).
+  39 unitaires, 8 intégration.
+  Les 7 sauvegardes réelles de `uploads` : séances et tireurs relus à l'identique par `seancesLues` et `tireursLus`.
+
 ## Pistes d'évolution
 
 L'utilisateur a dit avoir des idées d'évolution sans les avoir encore détaillées : demande-les lui avant de

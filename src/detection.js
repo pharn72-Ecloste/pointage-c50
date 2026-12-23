@@ -1,6 +1,6 @@
 // @ts-check
 // Pointage C50 : module « detection ». Code sorti tel quel de index.html en v38 (modules natifs, sans compilation).
-import { $, MAX_R, R_BLACK, ZONE_W, calMm, ctx2d, state } from "./commun.js";
+import { $, MAX_R, R_BLACK, ZONE_W, calMm, ctx2d, nbCoups, state } from "./commun.js";
 import { components, getCal, hueDist, imgToMm, morph, rgbHSV } from "./calage.js";
 import { DIFF_COL, TEX_ALIGN, diffRefine, digitAngles, lumRaster, ringPolar, texGrad, texPoints } from "./series.js";
 import { currentShots } from "./interface.js";
@@ -25,7 +25,7 @@ function gridKey(){ const c = getCal(); if (!c) return null;
 function detectHoles(rawOnly){
   const cal = getCal(), img = state.img; if (!cal || !img) return [];
   const prevGrid = !rawOnly && state.curSeries > 0 ? state.prevGrid : null;
-  const cal_mm = calMm(), nShots = Math.round(+$("fShots").value) || 0;
+  const cal_mm = calMm(), nShots = nbCoups();
   const s = Math.min(1, 3.5/cal.pxmm);                 // ~3,5 px/mm de travail
   const W = Math.max(1,Math.round(img.width*s)), H = Math.max(1,Math.round(img.height*s));
   const c = document.createElement("canvas"); c.width=W; c.height=H;

@@ -1,6 +1,6 @@
 // @ts-check
 // Pointage C50 : module « longue-vue ». Code sorti tel quel de index.html en v38 (modules natifs, sans compilation).
-import { $, calMm, ctx2d, fmt, ls, msgErreur, state } from "./commun.js";
+import { $, avecDelai, calMm, ctx2d, distM, fmt, ls, msgErreur, state } from "./commun.js";
 import { computeStats, scoreShot } from "./score.js";
 import { calibrate, getCal, imgToMm, mmToImg } from "./calage.js";
 import { prepareNextSeries } from "./detection.js";
@@ -94,11 +94,16 @@ function lvMainBack(cams){
 }
 /** @param {MediaDeviceInfo} d @param {number} i */
 function lvCamName(d, i){ return d.label ? d.label.replace(/camera2? (\d+), facing back/i, "Arrière $1").replace(/camera2? (\d+), facing front/i, "Avant $1") : `Caméra ${i+1}`; }
+/** Délai d'ouverture de la caméra ou du micro (v42), le temps de répondre à la demande d'autorisation. */
+const LV_DELAI_MEDIA = 60000;
+/** @param {MediaStream} st */
+const lvFermeFlux = st => st.getTracks().forEach(t => t.stop());
 /** @param {string | null | undefined} deviceId @returns {Promise<MediaStreamTrack>} */
 async function lvOpen(deviceId){
   const video = deviceId ? { deviceId: {exact: deviceId}, ...LV_RES } : { facingMode: "environment", ...LV_RES };
   if (lvStream){ lvStream.getTracks().forEach(t => t.stop()); lvStream = null; }
-  lvStream = await navigator.mediaDevices.getUserMedia({ video, audio: false });
+  // v42 : 60 s au plus, demande d'autorisation comprise ; une caméra ouverte trop tard est refermée aussitôt
+  lvStream = await avecDelai(navigator.mediaDevices.getUserMedia({ video, audio: false }), LV_DELAI_MEDIA, "Caméra", lvFermeFlux);
   $("lvVideo").srcObject = lvStream;
   return lvStream.getVideoTracks()[0];
 }
@@ -495,7 +500,7 @@ function lvPhrase(p){
 }
 function lvBilan(){
   if (!lvRef || state.sample) return "";      // bilan seulement si une cible a été calée en mode direct
-  const sh = currentShots(), st = computeStats(sh, calMm(), +$("fDist").value || 25);
+  const sh = currentShots(), st = computeStats(sh, calMm(), distM() || 25);
   return ` Bilan : ${sh.length} impact${sh.length > 1 ? "s" : ""}, ${st.total} points.${lvSon ? ` Coups entendus : ${lvSon.n}.` : ""}`;
 }
 // Plus exigeant que pour une photo : les trois cordons (9, 8 et bord du visuel) doivent être retrouvés. Sur l'image de
@@ -646,11 +651,14 @@ async function lvSonStart(){
   const AC = window.AudioContext || window.webkitAudioContext;
   if (!AC || !navigator.mediaDevices){ lvSonErr = "micro indisponible sur ce navigateur"; return null; }
   try {
-    const st = await navigator.mediaDevices.getUserMedia({audio: {echoCancellation: false, noiseSuppression: false, autoGainControl: false}, video: false});
+    const st = await avecDelai(navigator.mediaDevices.getUserMedia({audio: {echoCancellation: false, noiseSuppression: false, autoGainControl: false}, video: false}),
+      LV_DELAI_MEDIA, "Micro", lvFermeFlux);
     const ctx = new AC(), src = ctx.createMediaStreamSource(st), an = ctx.createAnalyser(); an.fftSize = 2048; src.connect(an);
-    if (ctx.state === "suspended") try { await ctx.resume(); } catch(e){}
+    // v42 : sans toucher récent, Android peut laisser resume() en attente sans fin ; on n'attend que 3 s
+    if (ctx.state === "suspended") try { await avecDelai(ctx.resume(), 3000, "Micro"); } catch(e){ /* état relu ci-dessous */ }
     lvSon = {st, ctx, an, buf: new Float32Array(an.fftSize), fond: null, last: -1e9, n: 0, attente: false};
-    lvSon.timer = setInterval(lvSonTick, 30); lvSonErr = "";
+    lvSon.timer = setInterval(lvSonTick, 30);
+    lvSonErr = ctx.state === "running" ? "" : "micro mis en pause par le navigateur";
   } catch(e){ lvSon = null; lvSonErr = "micro refusé ou indisponible (" + msgErreur(e) + ")"; }
   return lvSon;
 }
@@ -807,7 +815,7 @@ $("bLvAuto").onclick = () => {
     lvStatus("Surveillance automatique active…");
     speakText("Surveillance automatique activée.");
     lvPlan();
-    if ($("lvSonChk").checked) lvSonStart().then(s => { if (lvWatching) lvStatus(s ? "Surveillance automatique active, micro à l'écoute du bruit des coups…" : `Surveillance automatique active (${lvSonErr} : une image toutes les 3 s).`); });
+    if ($("lvSonChk").checked) lvSonStart().then(s => { if (lvWatching) lvStatus(s && !lvSonErr ? "Surveillance automatique active, micro à l'écoute du bruit des coups…" : `Surveillance automatique active (${lvSonErr} : une image toutes les 3 s).`); });
   }
 };
 

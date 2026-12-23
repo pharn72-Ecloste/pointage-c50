@@ -133,6 +133,57 @@ test("restauration d'une sauvegarde : les séances sont gardées à l'identique 
   await contexte.close();
 });
 
+test("stockage abîmé (v42) : texte cassé gardé, signalé, réécrit tel quel et inclus dans la sauvegarde", async () => {
+  const contexte = await navigateur.newContext({ acceptDownloads: true });
+  const brut = '[{"id":"l1","date":"2026-12-13","shots":[[1,2,0]]},{"id":"l2"';
+  await contexte.addInitScript(b => {
+    if (sessionStorage.getItem("init")) return; sessionStorage.setItem("init", "1");
+    localStorage.setItem("c50_seances", b);
+    localStorage.setItem("c50_tireurs", JSON.stringify([{ nom: "Théo", armes: [{ arme: "P320", cal: "9.0", dist: 25, click: 0.1, unit: "mrad" }] }, { armes: [] }]));
+  }, brut);
+  const page = await contexte.newPage();
+  /** @type {string[]} */ const erreurs = [];
+  page.on("pageerror", e => erreurs.push(e.message));
+  await page.goto(serveur.url); await appliPrete(page);
+  await page.click("#tab-hi");
+  assert.match(await page.textContent("#hAbim") || "", /1 séance abîmée/);
+  assert.equal(await page.isVisible("#hAbim"), true);
+  // un enregistrement (restauration d'une séance) réécrit la liste : le texte cassé y reste, entier
+  const f = path.join(TMP, "une-seance.json");
+  fs.writeFileSync(f, JSON.stringify([{ id: "l9", date: "2026-12-20", caliberMm: 9, distanceM: 25, series: 1, shots: [[0, 0, 0]] }]));
+  await page.setInputFiles("#fRestore", f);
+  await page.waitForFunction(() => /ajoutée/.test(document.getElementById("restoreMsg")?.textContent || ""));
+  const ecrit = await page.evaluate(() => JSON.parse(localStorage.getItem("c50_seances") || "[]"));
+  assert.deepEqual(ecrit.map((/** @type {unknown} */ x) => typeof x === "string" ? x : /** @type {{id: string}} */ (x).id), ["l9", brut]);
+  // le tireur sans nom est écarté, Théo et son arme restent
+  const tireurs = await page.evaluate(() => JSON.parse(localStorage.getItem("c50_tireurs") || "[]"));
+  assert.equal(tireurs[0].nom, "Théo"); assert.equal(tireurs[0].armes[0].click, 0.1);
+  // la sauvegarde .json emporte le texte cassé (champ abimees)
+  const [dl] = await Promise.all([page.waitForEvent("download"), page.click("#bBackup")]);
+  const sauve = JSON.parse(fs.readFileSync(await dl.path(), "utf8"));
+  assert.deepEqual(sauve.abimees, [brut]);
+  assert.deepEqual(sauve.sessions.map((/** @type {{id: string}} */ x) => x.id), ["l9"]);
+  assert.deepEqual(erreurs, []);
+  await contexte.close();
+});
+
+test("photo annoncée application/octet-stream : ouverte, le décodage tranche (contrôle v42)", async () => {
+  const { contexte, page, erreurs } = await ouvrir();
+  /** Image affichée et drapeau « exemple » de l'état de l'appli. */
+  const image = () => /** @type {{ img?: unknown, sample?: boolean }} */ (window.__c50?.state ?? {});
+  await page.evaluate(`window.__avant = (${image})().img`);
+  await page.setInputFiles("#fileGal", { name: "IMG_0001.jpg", mimeType: "application/octet-stream",
+    buffer: fs.readFileSync(path.join(RACINE, "tests/photos/2026-10-04_serie2.jpg")) });
+  await page.waitForFunction(`(${image})().img !== window.__avant && !(${image})().sample`, null, { timeout: PRET_MS });
+  assert.doesNotMatch(await page.textContent("#hint") || "", /non chargée/);
+  // un fichier qui n'est pas une image est refusé par le décodage, avec son nom
+  await page.setInputFiles("#fileGal", { name: "notes.txt", mimeType: "text/plain", buffer: Buffer.from("pas une image") });
+  await page.waitForFunction(() => /non chargée/.test(document.getElementById("hint")?.textContent || ""), null, { timeout: PRET_MS });
+  assert.match(await page.textContent("#hint") || "", /notes\.txt/);
+  assert.deepEqual(erreurs, []);
+  await contexte.close();
+});
+
 /** Copie les fichiers servis de l'appli (page, service worker, modules, icônes) dans un dossier neuf. @param {string} dest */
 function copieAppli(dest) {
   fs.mkdirSync(path.join(dest, "src"), { recursive: true });
