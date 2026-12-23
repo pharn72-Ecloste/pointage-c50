@@ -1,7 +1,7 @@
 // @ts-check
 // Pointage C50 : module « interface ». Code sorti tel quel de index.html en v38 (modules natifs, sans compilation).
 import { $, R_BLACK, R_X, ZONE_W, avecDelai, calMm, clicVal, ctx2d, distM, fmt, msgErreur, nbCoups, sgn, state } from "./commun.js";
-import { analyzeFliers, computeStats, scoreOf, scoreShot } from "./score.js";
+import { DOUTE_MM, analyzeFliers, computeStats, fourchette, scoreOf, scoreShot } from "./score.js";
 import { calibrate, getCal, imgToMm, mmToImg, rgbHSV } from "./calage.js";
 import { detectAndMerge, detectHoles, prepareNextSeries, serColor } from "./detection.js";
 import { alignToPrev, diffRefine } from "./series.js";
@@ -63,6 +63,7 @@ function fit(){
     bw=Math.min(state.img.width,Math.max(...xs))-bx; bh=Math.min(state.img.height,Math.max(...ys))-by;
   }
   const s = Math.min(r.width/bw, r.height/bh)*0.96;
+  state.cordonVu = undefined;
   state.view = {s, ox: r.width/2 - (bx+bw/2)*s, oy: r.height/2 - (by+bh/2)*s};
   render();
 }
@@ -113,6 +114,8 @@ function render(){
   for (let k=1;k<=10;k++){ const R=(11-k)*ZONE_W; if (!showRings && R!==R_BLACK && R!==ZONE_W) continue;
     poly(t => [R*Math.cos(t), R*Math.sin(t)]); ctx.lineWidth = (R===R_BLACK?1.6:0.8)*lw; ctx.setLineDash(R===R_BLACK?[]:[4*lw,4*lw]); ctx.stroke(); }
   ctx.setLineDash([]);
+  if (state.cordonVu){ const R = state.cordonVu;   // v43 : cordon près d'un coup à vérifier
+    poly(t => [R*Math.cos(t), R*Math.sin(t)], 240); ctx.strokeStyle = "#FACC15"; ctx.lineWidth = 1.5*lw; ctx.setLineDash([5*lw,3*lw]); ctx.stroke(); ctx.setLineDash([]); }
   // impacts
   const shots = currentShots(), st = computeStats(shots, cal_mm, distM());
   const mx = st.mx ?? NaN, my = st.my ?? NaN;   // définis dès qu'il y a un impact
@@ -393,7 +396,10 @@ $("lotGo").onclick = async () => {
       its[i].found = state.holes.filter(h => (h.s||0) === state.curSeries && !h.est).length;   // estimés exclus : à vérifier
     }
   } catch(err){ $("lotProg").textContent = `Analyse arrêtée. ${msgErreur(err)} Retire cette photo de la liste.`; l.running = false; $("lotGo").disabled = false; verrou(false); return; }
-  $("fShots").value = fs0; l.running = false; verrou(false);
+  // v43 : « Coups » reprend les coups annoncés de la dernière photo analysée (et non la valeur d'avant le lot) : la fourchette
+  // compte ainsi ses coups non localisés, comme après « Photo série suivante » (contrôle v43, 11/12).
+  const der = its[its.length - 1];
+  $("fShots").value = der ? String(der.coups) : fs0; l.running = false; verrou(false);
   l.k = its.length - 1; l.hidden = []; $("lotBox").hidden = true;
   lotShowNav(); refresh(); $("fAddSer").value = String(l.k);
   $("hint").innerHTML = `<b>${its.length} séries analysées en ${((performance.now() - tLot)/1000).toFixed(1).replace(".", ",")} s.</b> Passe-les en revue avec ◀ ▶ : chaque série s'affiche sur sa photo, les impacts plus anciens en gris. Le signe ⚠ marque une série où le nombre de trous trouvés diffère des coups annoncés.`;
@@ -558,6 +564,12 @@ function refresh(){
   $("nInfo").textContent = info;
   $("hueSw").style.background = state.detectMode==="couleur" && state.holeHueUsed!=null ? `hsl(${state.holeHueUsed} 55% 45%)` : "transparent";
   $("sTot").textContent = String(st.total); $("sOf").textContent = "/ " + st.n*10;
+  // v43, score honnête : fourchette du total et coups à vérifier
+  const fo = fourchette(shots, cal_mm, Math.max(0, miss)), sr = $("sRange"), db = $("douteBox");
+  sr.hidden = fo.lo === fo.hi; sr.textContent = `entre ${fo.lo} et ${fo.hi}` + (fo.doutes.length ? ` · ${fo.doutes.length} coup${fo.doutes.length>1?"s":""} à vérifier` : "") + (miss > 0 ? ` · ${miss} non localisé${miss>1?"s":""}` : "");
+  db.hidden = !fo.doutes.length;
+  db.innerHTML = fo.doutes.length ? `<h3>À vérifier : bord à moins de ${fmt(DOUTE_MM,0)} mm d'un cordon</h3>` + fo.doutes.map(d => { const a = Math.min(d.pts, d.alt), b = Math.max(d.pts, d.alt);
+    return `<div class="drow"><span>Coup ${d.i+1}, série ${(state.holes[d.i]?.s||0)+1} · ${fmt(d.near,2)} mm du cordon ${a}/${b}, compté ${d.pts}</span><button class="voir" data-voir="${d.i}">Voir</button><button data-i="${d.i}" data-v="${a}" aria-label="Compter ${a}">${a}</button><button data-i="${d.i}" data-v="${b}" aria-label="Compter ${b}">${b}</button></div>`; }).join("") : "";
   $("sDec").textContent = st.n ? fmt(st.dec,1) : "–";
   $("sAvg").textContent = st.n ? fmt(st.avg,2) : "–";
   $("sX").textContent = st.n ? String(st.x) : "–";
@@ -614,7 +626,7 @@ function refresh(){
   /** @param {Point} p mm */
   const clock = p => { const r = Math.hypot(p.x,p.y); if (r < 4) return "centre"; let h = Math.round(((90 - Math.atan2(p.y,p.x)*180/Math.PI + 360) % 360)/30) % 12; return (h||12) + " h"; };
   $("shotBody").innerHTML = shots.map((p,i) => { const sc = scoreShot(p, cal_mm), h = state.holes[i];
-    return `<tr class="${h.split?"split":""}${fa&&fa.flags[i]?" fly":""}"><td>${i+1}</td><td><span class="sw" style="background:${serColor(h.s)}"></span> ${(h.s||0)+1}</td><td>${clock(p)}</td><td>${sgn(p.x)}</td><td>${sgn(p.y)}</td><td class="pt${sc.forced?" forced":""}" data-i="${i}" title="Toucher pour corriger à la jauge">${sc.pts}${sc.x?"<span class='muted'>x</span>":""}${sc.forced?" ✎":sc.near<0.4?"<span class='jg'>≈</span>":""}</td><td>${fmt(sc.dec,1)}</td></tr>`; }).join("")
+    return `<tr class="${h.split?"split":""}${fa&&fa.flags[i]?" fly":""}"><td>${i+1}</td><td><span class="sw" style="background:${serColor(h.s)}"></span> ${(h.s||0)+1}</td><td>${clock(p)}</td><td>${sgn(p.x)}</td><td>${sgn(p.y)}</td><td class="pt${sc.forced?" forced":""}" data-i="${i}" title="Toucher pour corriger à la jauge">${sc.pts}${sc.x?"<span class='muted'>x</span>":""}${sc.forced?" ✎":sc.near<DOUTE_MM?"<span class='jg'>≈</span>":""}</td><td>${fmt(sc.dec,1)}</td></tr>`; }).join("")
     || `<tr><td colspan="7" class="muted" style="text-align:center;font-family:var(--body)">Aucun impact</td></tr>`;
   // choix de la série pour un impact ajouté à la main
   const ns = state.curSeries + 1, sel = $("fAddSer"), cur = sel.value;
@@ -634,6 +646,24 @@ $("shotBody").addEventListener("click", e => {
   else delete h.o;
   refresh();
 });
+// v43 : coups à vérifier. « Voir » cadre la photo sur le coup et trace le cordon ; un chiffre fixe ses points (comme la jauge, h.o).
+$("douteBox").addEventListener("click", e => {
+  const b = e.target instanceof Element ? e.target.closest("button") : null; if (!(b instanceof HTMLElement)) return;
+  if (b.dataset.voir != null) return montreCoup(Number(b.dataset.voir));
+  const h = state.holes[Number(b.dataset.i)]; if (!h || b.dataset.v == null) return;
+  pushUndo(); h.o = Number(b.dataset.v); fit(); refresh();
+});
+/** @param {number} i */
+function montreCoup(i){
+  const h = state.holes[i], cal = getCal(); if (!h || !cal || !state.img) return;
+  fit();
+  const m = imgToMm(cal, h.x, h.y), s = Math.hypot(m.x, m.y) - calMm()/2;
+  state.cordonVu = ZONE_W*Math.max(1, Math.round(s/ZONE_W));
+  const r = stage.getBoundingClientRect(), p = toScreen(h);
+  state.view.ox += r.width/2 - p.x; state.view.oy += r.height/2 - p.y;
+  zoomAt(4, r.width/2, r.height/2);
+  stage.scrollIntoView({block: "nearest"});
+}
 /** @type {const} */ (["fCal","fDist","fClick","fUnit","fHand"]).forEach(id => $(id).addEventListener("input", () => { saveSettings(); refresh(); }));
 // la valeur du clic appartient à l'arme : la modifier met à jour l'arme choisie dans la liste du tireur
 // (on ne redessine pas les boutons : ce « change » part quand on quitte le champ, souvent en touchant une autre arme,

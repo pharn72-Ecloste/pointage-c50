@@ -160,6 +160,8 @@ interface Etat {
   holeHueUsed?: number | null | undefined;
   detectMode?: string;
   lastDetect?: InfoDetection | null | undefined;
+  /** v43 : rayon (mm) du cordon montré en pointillé autour d'un coup à vérifier ; effacé par un nouveau cadrage */
+  cordonVu?: number | undefined;
   lastAlign?: InfoRecalage | null;
   fileSig?: string | null;
   /** grilles 1040 × 1040 (cases de 0,5 mm) : trous de cette photo, de la précédente, chiffres déjà pris pour des trous */

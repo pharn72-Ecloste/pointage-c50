@@ -35,6 +35,7 @@ interface ElementsC50 {
   "detail": HTMLElementTagNameMap["div"];
   "dispBody": HTMLElementTagNameMap["tbody"];
   "distList": HTMLElementTagNameMap["datalist"];
+  "douteBox": HTMLElementTagNameMap["div"];
   "exportArea": HTMLElementTagNameMap["div"];
   "exportLbl": HTMLElementTagNameMap["p"];
   "exportTxt": HTMLElementTagNameMap["textarea"];
@@ -115,6 +116,7 @@ interface ElementsC50 {
   "serMsg": HTMLElementTagNameMap["div"];
   "shotBody": HTMLElementTagNameMap["tbody"];
   "sOf": HTMLElementTagNameMap["div"];
+  "sRange": HTMLElementTagNameMap["div"];
   "stage": HTMLElementTagNameMap["div"];
   "sTot": HTMLElementTagNameMap["div"];
   "sX": HTMLElementTagNameMap["strong"];
