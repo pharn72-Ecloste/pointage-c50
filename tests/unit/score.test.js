@@ -62,3 +62,37 @@ test("intervalle de confiance de l'écart-type : encadre la valeur, refusé sous
   assert.ok(ci && ci[0] < 10 && ci[1] > 10);
   assert.equal(sigmaCI(10, 1), null);
 });
+
+// v43 : score honnête
+import { DOUTE_MM, autreCote, fourchette } from "../../src/score.js";
+
+test("seuil « à vérifier » : 1 mm du cordon", () => { assert.equal(DOUTE_MM, 1); });
+
+test("autre côté du cordon : 9 près du cordon 9/10 → 10, 10 près du même cordon → 9, bornes 0–10", () => {
+  assert.equal(autreCote({x: 0, y: -29.9}, 9), 10);     // bord à 25,4 mm : 9, cordon du 10 à 0,4 mm
+  assert.equal(autreCote({x: 0, y: 29.0}, 9), 9);       // bord à 24,5 mm : 10
+  assert.equal(autreCote({x: 254, y: 0}, 9), 0);        // bord à 249,5 mm : 1 ; de l'autre côté du dernier cordon, 0
+  assert.ok(autreCote({x: 255, y: 0}, 9) >= 0);
+});
+
+test("fourchette : séance réelle du 20/11, série 2 (coup 9 compté 9, vrai 10)", () => {
+  const coups = [{x: 22.82, y: 9.82}, {x: 28.27, y: -3.42}, {x: 20.81, y: -4.72}, {x: -0.16, y: -29.95}, {x: -17.37, y: -67.42}];   // positions v42
+  const f = fourchette(coups, 9, 0);
+  assert.equal(f.total, 47); assert.equal(f.lo, 47); assert.equal(f.hi, 48);
+  assert.deepEqual(f.doutes.map(d => [d.i, d.pts, d.alt]), [[3, 9, 10]]);
+});
+
+test("fourchette : un coup corrigé à la main n'est plus à vérifier", () => {
+  const f = fourchette([{x: -0.2, y: -29.9, o: 10}], 9, 0);
+  assert.equal(f.total, 10); assert.equal(f.lo, 10); assert.equal(f.hi, 10); assert.equal(f.doutes.length, 0);
+});
+
+test("fourchette : chaque coup non localisé ajoute 0 à 10 points en haut", () => {
+  const f = fourchette([{x: 0, y: 0}], 9, 2);
+  assert.equal(f.total, 10); assert.equal(f.lo, 10); assert.equal(f.hi, 30);
+});
+
+test("fourchette : un coup loin de tout cordon ne change rien", () => {
+  const f = fourchette([{x: 0, y: 40}], 9, 0);   // bord à 35,5 mm : 9, à 10,5 mm du cordon
+  assert.equal(f.lo, f.hi); assert.equal(f.doutes.length, 0);
+});

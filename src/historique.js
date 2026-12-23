@@ -139,7 +139,7 @@ async function initStore(){
     const lu = seancesLues(ls.lire("c50_seances"));   // v42 : séances vérifiées ; un texte cassé est gardé, pas écrasé
     illisibles = lu.abimees;
     store = {kind:"local", sessions: lu.seances};
-    syncBase = window.claude ? "Historique local (cet appareil)" : "Données enregistrées sur cet appareil · v42";
+    syncBase = window.claude ? "Historique local (cet appareil)" : "Données enregistrées sur cet appareil · v43";
     setSync("local", syncBase);
     renderHistory();
   }

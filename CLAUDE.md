@@ -80,8 +80,14 @@ centre du 10 blanc (celui utilisé ici) ou noir. Le code détecte lequel.
 
 Règle du cordon : un impact compte la zone supérieure dès que le bord de l'ogive touche le cordon.
 On calcule donc avec `distance au centre − calibre / 2`, et avec le diamètre de l'ogive (9 mm), pas
-celui du trou visible. À moins de 0,4 mm d'un cordon, le calcul ne tranche pas : l'appli l'affiche
-avec ≈ et laisse l'utilisateur corriger les points à la main (`h.o`).
+celui du trou visible. Depuis la v43 (« score honnête », `DOUTE_MM` et `fourchette` dans `src/score.js`), un coup dont le
+bord passe à moins de 1 mm d'un cordon est « à vérifier » : ≈ dans le tableau, ligne dans le cadre « À vérifier » sous les points
+(« Voir » cadre la photo sur le coup et trace le cordon ; un chiffre fixe ses points comme la jauge, `h.o`), et le total s'affiche
+« entre … et … ». Chaque coup annoncé non localisé dans la série en cours élargit la fourchette de 0 à 10 points ; un faux trou
+n'est pas couvert. Seuil mesuré le 23/12 sur les 5 séances papier (18 séries, 110 coups) : les 2 erreurs de cordon (bord à 0,45 et
+0,52 mm) signalées, environ 0,7 coup à vérifier par série ; l'ancien seuil de 0,4 mm n'en signalait aucune. Réglé sur 2 erreurs
+seulement. Le tableau « Fiabilité mesurée sur tes cibles » (`index.html`) reprend le banc de la v42 : à mettre à jour à la main
+quand le banc change.
 
 ## La détection, dans l'ordre (`detectHoles`)
 

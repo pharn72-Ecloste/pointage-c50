@@ -34,6 +34,38 @@ function scoreShot(p, cal){
   if (p.o == null) return {...a, auto:a.pts, near, forced:false};
   return {pts:p.o, dec: p.o > a.pts ? p.o : Math.min(10.9, p.o + 0.9), x: p.o === 10 && a.x, auto:a.pts, near, forced:true};
 }
+// v43, score honnête : un coup dont le bord passe à moins de DOUTE_MM d'un cordon est « à vérifier ». Mesuré le 23/12/2026 sur
+// les 5 séances papier du banc (18 séries, 110 coups) : les 2 seules erreurs de cordon de l'appli avaient le bord à 0,45 et
+// 0,52 mm ; à 0,4 mm (le « ≈ » d'avant) aucune n'était signalée, à 1 mm les deux, pour environ 0,7 coup à vérifier par série.
+const DOUTE_MM = 1;
+/**
+ * Points du coup s'il tombait de l'autre côté du cordon le plus proche (bornés à 0–10).
+ * @param {Coup} p @param {number} cal diamètre de l'ogive, mm
+ */
+function autreCote(p, cal){
+  const s = Math.hypot(p.x, p.y) - cal/2, pts = scoreOf(Math.hypot(p.x, p.y), cal).pts;
+  const k = Math.max(1, Math.round(s/ZONE_W));
+  return Math.max(0, Math.min(10, pts === 11 - k ? 10 - k : 11 - k));
+}
+/**
+ * Fourchette du total : les coups à vérifier (près d'un cordon, points non corrigés à la main) peuvent valoir les points de
+ * l'autre côté du cordon ; chaque coup annoncé mais non localisé peut valoir de 0 à 10. Un faux trou compté n'est pas couvert.
+ * @param {Coup[]} shots @param {number} cal diamètre de l'ogive, mm @param {number} nonLoc coups annoncés non localisés
+ * @returns {{total: number, lo: number, hi: number, doutes: {i: number, pts: number, alt: number, near: number}[]}}
+ */
+function fourchette(shots, cal, nonLoc){
+  let total = 0, lo = 0, hi = 0;
+  /** @type {{i: number, pts: number, alt: number, near: number}[]} */
+  const doutes = [];
+  shots.forEach((p, i) => {
+    const sc = scoreShot(p, cal); total += sc.pts;
+    if (sc.forced || !(sc.near < DOUTE_MM)) return;
+    const alt = autreCote(p, cal); if (alt === sc.pts) return;
+    doutes.push({i, pts: sc.pts, alt, near: sc.near});
+    lo += Math.min(0, alt - sc.pts); hi += Math.max(0, alt - sc.pts);
+  });
+  return {total, lo: total + lo, hi: total + hi + 10*Math.max(0, nonLoc || 0), doutes};
+}
 /** @param {CoupSauve[]} sh @returns {Coup[]} */
 const toPts = sh => sh.map(([x,y,sr,o]) => o != null ? {x, y, o} : {x, y});
 /**
@@ -108,4 +140,4 @@ function analyzeFliers(shots, cal, dist, hand){
   return {cx, cy, sigma, lim, flags, fliers: fl, core: cs, all, axis};
 }
 
-export { analyzeFliers, computeStats, scoreOf, scoreShot, sigmaCI, toPts };
+export { DOUTE_MM, analyzeFliers, autreCote, computeStats, fourchette, scoreOf, scoreShot, sigmaCI, toPts };

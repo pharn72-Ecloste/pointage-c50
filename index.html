@@ -105,6 +105,18 @@ button,select,input{font:inherit;color:inherit}
 .score .big{font-family:var(--display);font-weight:700;font-size:64px;line-height:.85;font-variant-numeric:tabular-nums}
 .score .of{font-family:var(--mono);color:var(--muted);font-size:13px;padding-bottom:4px}
 .kv{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:12px}
+.fourch{font:500 13px var(--mono);color:var(--ink-2);margin-top:4px}
+.doutes{margin-top:12px;border:1px solid var(--warn);border-radius:var(--r);padding:8px 10px}
+.doutes h3{font:600 12px var(--body);letter-spacing:.06em;text-transform:uppercase;color:var(--ink-2);margin:0 0 4px}
+.drow{display:flex;align-items:center;gap:6px;padding:4px 0;border-top:1px solid var(--line);font-size:13px}
+.drow:first-of-type{border-top:0}
+.drow span{flex:1;min-width:0}
+.drow button{min-width:44px;min-height:44px;border:1px solid var(--line-2);background:var(--surface);color:var(--ink);border-radius:var(--r);font:600 16px var(--body);cursor:pointer}
+.drow button.voir{font:500 13px var(--body);padding:0 10px}
+.fiab{margin-top:10px;font-size:13px}
+.fiab summary{cursor:pointer;color:var(--ink-2);min-height:32px}
+.fiab td,.fiab th{padding:3px 4px;text-align:right}
+.fiab td:first-child,.fiab th:first-child{text-align:left}
 .kv div{background:var(--surface-2);border-radius:6px;padding:7px 9px}
 .kv span{display:block;font-size:10.5px;letter-spacing:.07em;text-transform:uppercase;color:var(--muted);font-weight:600}
 .kv strong{font-family:var(--mono);font-weight:500;font-size:15px;font-variant-numeric:tabular-nums}
@@ -275,12 +287,29 @@ table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
         <div class="card sec">
           <h2>Points</h2>
           <div class="score"><div class="big" id="sTot">0</div><div class="of" id="sOf">/ 0</div></div>
+          <div class="fourch" id="sRange" hidden></div>
           <div class="kv">
             <div><span>Décimal</span><strong id="sDec">–</strong></div>
             <div><span>Moy./coup</span><strong id="sAvg">–</strong></div>
             <div><span>Mouches (X)</span><strong id="sX">–</strong></div>
           </div>
+          <div class="doutes" id="douteBox" hidden></div>
           <div class="msg" id="missMsg"></div>
+          <details class="fiab">
+            <summary>Fiabilité mesurée sur tes cibles</summary>
+            <p class="muted">Banc d'essai de la v42 (23/12/2026). « Trouvés » : coups retrouvés à 3 mm près dans la bonne série, comparés à tes positions corrigées. Points : ceux de l'appli en automatique, puis les tiens après correction.</p>
+            <div class="tablewrap"><table class="disp"><thead><tr><th>Séance</th><th>Trouvés</th><th>En trop</th><th>Appli</th><th>Toi</th></tr></thead><tbody>
+              <tr><td>11/10 · 25 m</td><td>30/30</td><td>0</td><td>231</td><td>231</td></tr>
+              <tr><td>23/10 · 15 m</td><td>29/30</td><td>1</td><td>280</td><td>280</td></tr>
+              <tr><td>01/11 · longue-vue</td><td>5/5</td><td>0</td><td>41</td><td>41</td></tr>
+              <tr><td>06/11 · longue-vue</td><td>27/30</td><td>1</td><td>254</td><td>270</td></tr>
+              <tr><td>15/11 · longue-vue</td><td>6/15</td><td>2</td><td>63</td><td>106</td></tr>
+              <tr><td>20/11 · 15 m</td><td>14/15</td><td>1</td><td>142</td><td>143</td></tr>
+              <tr><td>11/12 · 15 m</td><td>18/20</td><td>1</td><td>177</td><td>187</td></tr>
+              <tr><td>13/12 · 1 photo</td><td>12/15</td><td>3</td><td>142</td><td>142</td></tr>
+            </tbody></table></div>
+            <p class="muted">« Entre … et … » couvre les coups dont le bord passe à moins de 1 mm d'un cordon et les coups annoncés non localisés (0 à 10 points chacun). La fourchette ne voit pas un faux trou : si l'appli compte un trou qui n'existe pas, le vrai score peut en sortir. Une balle passée dans un trou existant ne laisse aucune trace.</p>
+          </details>
         </div>
 
         <div class="card sec" id="serCard" hidden>

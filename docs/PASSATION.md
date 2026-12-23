@@ -623,6 +623,22 @@ saisies, caméra et micro. Aucun calcul changé : banc identique à la v37.
   39 unitaires, 8 intégration.
   Les 7 sauvegardes réelles de `uploads` : séances et tireurs relus à l'identique par `seancesLues` et `tireursLus`.
 
+## v43 (23/12/2026) : score honnête
+
+Demandé par l'utilisateur après la maquette du mode « Stand » (deux versions : v43 le score, v44 l'écran Stand).
+- `src/score.js` : `DOUTE_MM` (1 mm), `autreCote` (points de l'autre côté du cordon le plus proche, bornés 0–10),
+  `fourchette(coups, calibre, nonLocalisés)` → total, bas, haut, coups à vérifier. Un coup corrigé à la main (`o`) n'est plus
+  à vérifier. Chaque coup annoncé non localisé ajoute 0 à 10 au haut de la fourchette (série en cours seulement : les séries
+  précédentes ne gardent pas leur nombre de coups annoncés).
+- Carte « Points » : « entre … et … » sous le total, cadre « À vérifier » (Voir / deux chiffres, boutons de 44 px), tableau
+  repliable « Fiabilité mesurée sur tes cibles » (banc de la v42, texte fixe). Le ≈ du tableau des impacts passe de 0,4 à 1 mm.
+- Mesure du seuil (hors appli, script et résultat dans les fichiers du projet « etude-demarquer-2026-12-23 ») : 5 séances papier,
+  18 séries, 110 coups. Erreurs de cordon : 2 (bord à 0,45 et 0,52 mm). Seuil 0,4 mm : 0/2 signalées ; 0,75 et 1 mm : 2/2, 11 et
+  12 coups à vérifier. Seuil plus large pour les trous découpés : inutile (écart radial médian 0,33 mm contre 0,21 mm, 95 % à
+  1,6 contre 1,4 mm). Vrai score dans la fourchette : 17 séries sur 18, 18 avec les non localisés. 3 séries ont un trou manqué
+  et un faux trou de même valeur : la fourchette tombe juste par chance.
+- Aucun changement de détection : banc identique.
+
 ## Pistes d'évolution
 
 L'utilisateur a dit avoir des idées d'évolution sans les avoir encore détaillées : demande-les lui avant de
