@@ -21,6 +21,11 @@ test("index.html charge l'appli par src/main.js en module", () => {
   assert.match(lire("index.html"), /<script type="module" src="src\/main\.js"><\/script>/);
 });
 
+test("v48 : la page déclare ses thèmes clair et sombre (sinon le mode sombre de Samsung Internet la recolore)", () => {
+  const html = readFileSync(new URL("../../index.html", import.meta.url), "utf8");
+  assert.match(html, /<meta name="color-scheme" content="light dark">/);
+});
+
 test("v47 : pas de viewport-fit=cover (sinon Android dessine la page sous ses barres du haut et du bas)", () => {
   const m = lire("index.html").match(/<meta name="viewport" content="([^"]*)">/);
   assert.ok(m && m[1]);

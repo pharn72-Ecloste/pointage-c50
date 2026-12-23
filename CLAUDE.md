@@ -321,7 +321,13 @@ réécrire la référence pour faire passer un test, c'est perdre le garde-fou.
   Cause retenue : `viewport-fit=cover` dans la balise viewport, qui demande à Android de dessiner la page jusque sous ses barres
   (bord à bord, Chrome 135 et suivants selon le guide « edge-to-edge » de Chrome), alors que `env(safe-area-inset-*)` peut y valoir
   0. Retiré : le navigateur réserve lui-même la place de ses barres, sans vide ajouté par la page (un test le garde). Clavier ouvert
-  sur un champ : la barre s'efface. Non vérifié sur le téléphone ni sur Samsung Internet : à confirmer par l'utilisateur.
+  sur un champ de texte (pas une liste) : la barre s'efface. Capture du S21 (Samsung Internet, appli ouverte depuis l'icône, navigation
+  à 3 boutons) : environ 26 px cachés en haut et 42 en bas, page aussi haute que l'écran. Marge de secours (`margesEcran`, `src/stand.js`) :
+  si la fenêtre a la hauteur de l'écran, 28 px en haut et 48 en bas, en `max()` avec `env()` (jamais additionnés) ; aucune marge si
+  le système a réservé la place. Ligne de diagnostic `diagEcran` en bas de l'Historique (fenêtre, écran, encarts, mode, thème). Couleurs
+  de la capture : le thème clair recoloré par le mode sombre forcé de Samsung Internet (bouton photo rouge foncé) ; `<meta
+  name="color-scheme" content="light dark">` ajouté pour qu'il prenne le thème sombre de l'appli (efficacité discutée selon les versions).
+  Non vérifié sur le téléphone : à confirmer par l'utilisateur.
   Vérifié dans Chromium à 360 px, Wake Lock simulé ; pas sur Samsung Internet (Wake Lock y existe depuis la version 14, selon
   caniuse et MDN).
 

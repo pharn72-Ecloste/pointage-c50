@@ -712,6 +712,17 @@ Retour de l'utilisateur en v46 sur le S21 : « la mise en page est en dessous de
   `.wrap` ; retiré, un test vérifie l'équilibre des `<div>`. Le verrou visuel de la barre pendant un lot visait encore la
   classe de la v45 (`.stand-act`) : il vise les lignes de la v46.
 - Non vérifié sur le téléphone : Chromium de bureau ne reproduit pas les barres d'Android. Banc identique.
+- Ajout après la capture de l'utilisateur (v46, Samsung Internet, appli ouverte depuis l'icône, navigation à 3 boutons) : environ
+  26 px cachés en haut et 42 en bas, sur 360 × 800. Un autre projet (relaxing-solitaire) note que retirer `viewport-fit=cover` n'a pas
+  suffi dans l'appli installée. Donc marge de secours : si la fenêtre a la hauteur de l'écran (barres dessinées par-dessus), 28 px
+  en haut et 48 en bas, en `max()` avec `env()`. Si la fenêtre est plus basse (le système a réservé), aucune marge. Pendant la saisie
+  (clavier ouvert, fenêtre rétrécie), la marge ne bouge pas. Testé à 360 × 800 et 360 × 726 dans Chromium. Ligne de diagnostic en bas
+  de l'Historique, à capturer si ça ne suffit pas.
+- La barre ne s'efface plus pour une liste (« Ajout en » gardait le focus après le choix et la barre restait cachée).
+- Couleurs de la capture : bouton photo rouge foncé à texte blanc, onglet choisi foncé. Le thème sombre de l'appli donne un orange vif à
+  texte foncé : c'est le thème clair recoloré par le mode sombre forcé de Samsung Internet (défaut depuis la version 24.0.7 selon
+  le forum développeurs de Samsung). Samsung dit que le mode « adaptatif » respecte la balise `color-scheme` ; des développeurs disent
+  que non sur certaines versions. Balise ajoutée ; sinon, réglage du navigateur (Paramètres > Mode sombre / « thème sombre du site »).
 
 ## Pistes d'évolution
 

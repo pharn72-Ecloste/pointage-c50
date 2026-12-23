@@ -247,6 +247,9 @@ test("barre Stand (v44) : score en bas d'écran, coups en − / +, écran allum�
   assert.equal(await page.isVisible("#standBar"), false);
   await page.locator("#fArme").blur();
   assert.ok(await page.isVisible("#standBar"));
+  // v48 : une liste ne cache pas la barre (elle garde le focus après le choix)
+  const liste = await page.evaluate(() => { const l = document.querySelector("#view-an select"); return l ? "#" + l.id : ""; });
+  if (liste){ await page.focus(liste); assert.ok(await page.isVisible("#standBar")); await page.locator(liste).blur(); }
   const photo = (/** @type {number} */ i) => path.join(RACINE, "tests", "photos", `2026-11-20_photo${i}.jpg`);
   const serie = (/** @type {number} */ n) => page.waitForFunction(k => {
     const e = /** @type {{ curSeries: number, holes: { s?: number }[] } | undefined} */ (window.__c50?.state);
@@ -464,6 +467,33 @@ test("v45 : en revue d'une série ancienne d'un lot, la barre ne prend pas de ph
   await page.waitForFunction(() => document.getElementById("stGo")?.textContent === "Photo série 4");
   assert.deepEqual(erreurs, []);
   await contexte.close();
+});
+
+test("v48 : marge de secours seulement si la page occupe tout l'écran (S21 : 360 × 800), jamais en plus des barres réservées", async () => {
+  /** @param {number} h */
+  const essai = async h => {
+    const contexte = await navigateur.newContext({ viewport: { width: 360, height: h }, screen: { width: 360, height: 800 }, isMobile: true, hasTouch: true });
+    const page = await contexte.newPage();
+    await page.goto(serveur.url);
+    await page.waitForFunction(() => /v\d+/.test(document.getElementById("syncTxt")?.textContent || ""));
+    const m = await page.evaluate(() => {
+      const r = getComputedStyle(document.documentElement), b = /** @type {HTMLElement} */ (document.getElementById("standBar"));
+      const boutons = [...b.querySelectorAll("button")].filter(x => x.offsetParent).map(x => x.getBoundingClientRect().bottom);
+      return { haut: r.paddingTop, barre: getComputedStyle(b).paddingBottom, basBoutons: Math.max(...boutons),
+        diag: document.getElementById("diagEcran")?.textContent || "" };
+    });
+    await contexte.close();
+    return m;
+  };
+  const plein = await essai(800);
+  assert.equal(plein.haut, "28px");
+  assert.equal(plein.barre, "56px");
+  assert.ok(plein.basBoutons <= 800 - 48, `boutons de la barre sous la navigation d'Android : ${plein.basBoutons}`);
+  assert.match(plein.diag, /fenêtre 360×800, écran 360×800.*marge de secours 28\/48 px/);
+  const reserve = await essai(726);   // le système a réservé 26 px en haut et 48 en bas : aucune marge ajoutée
+  assert.equal(reserve.haut, "0px");
+  assert.equal(reserve.barre, "8px");
+  assert.match(reserve.diag, /marge de secours non/);
 });
 
 test("mise à jour sur réseau lent : jamais la nouvelle page avec d'anciens modules (v39)", async () => {
