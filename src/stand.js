@@ -90,6 +90,47 @@ async function ecranAllume(){
 document.addEventListener("visibilitychange", ecranAllume);
 new MutationObserver(ecranAllume).observe($("view-an"), {attributes: true, attributeFilter: ["hidden"]});
 
+// v47 : clavier ouvert (saisie d'un champ) : la barre s'efface, pour ne pas cacher le champ ni le clavier ; elle revient ensuite
+/** @param {EventTarget | null} t */
+// v48 : seulement les champs qui ouvrent le clavier ; une liste (« Ajout en ») garde le focus après le choix et cachait la barre
+const saisie = t => t instanceof HTMLTextAreaElement
+  || (t instanceof HTMLInputElement && ["text", "number", "search", "email", "tel", "url", "password", "date", "time"].includes(t.type));
+document.addEventListener("focusin", e => { if (saisie(e.target)) $("standBar").classList.add("clavier"); });
+document.addEventListener("focusout", e => { if (saisie(e.target)) $("standBar").classList.remove("clavier"); });
+
+// v48 : marge de secours sous les barres d'Android. Sur le S21 (Samsung Internet, appli ouverte depuis l'icône), la page
+// occupait tout l'écran, barres comprises, alors que env(safe-area-inset-*) valait 0 : barre d'état sur le titre, boutons
+// de navigation sur la barre Stand. Si la fenêtre a la hauteur de l'écran, les barres du système sont dessinées par-dessus :
+// on réserve 28 px en haut et 48 px en bas (barre d'état et navigation à 3 boutons d'Android, en dp ; hypothèse, mesurée sur
+// une seule capture). La page prend le plus grand des deux, env() ou la marge : jamais les deux additionnés. Si la fenêtre
+// est plus basse que l'écran, le système a déjà réservé la place : aucune marge.
+const MARGE_HAUT = 28, MARGE_BAS = 48;
+/** @param {string} cote */
+function encart(cote){
+  const d = document.createElement("div");
+  d.style.cssText = `position:fixed;visibility:hidden;padding-top:env(safe-area-inset-${cote},0px)`;
+  document.body.appendChild(d);
+  const v = parseFloat(getComputedStyle(d).paddingTop) || 0;
+  d.remove();
+  return Math.round(v);
+}
+function margesEcran(){
+  if (saisie(document.activeElement)) return;   // clavier ouvert : la fenêtre rétrécit, la page ne doit pas sauter
+  const portrait = innerHeight >= innerWidth;
+  const hEcran = portrait ? Math.max(screen.width, screen.height) : Math.min(screen.width, screen.height);
+  const plein = innerHeight >= hEcran - 2;
+  const r = document.documentElement;
+  r.style.setProperty("--haut", plein ? MARGE_HAUT + "px" : "0px");
+  r.style.setProperty("--bas", plein ? MARGE_BAS + "px" : "0px");
+  const mode = ["standalone", "fullscreen", "minimal-ui"].find(m => matchMedia(`(display-mode: ${m})`).matches) || "onglet";
+  const sombre = matchMedia("(prefers-color-scheme: dark)").matches ? "sombre" : "clair";
+  $("diagEcran").textContent = `Écran : fenêtre ${innerWidth}×${innerHeight}, écran ${screen.width}×${screen.height}, `
+    + `réservé par le système haut ${encart("top")} bas ${encart("bottom")}, mode ${mode}, thème ${sombre}, `
+    + `marge de secours ${plein ? `${MARGE_HAUT}/${MARGE_BAS} px` : "non"}`;
+}
+addEventListener("resize", margesEcran);
+margesEcran();
+
 surRefresh(majBarre);
 majBarre();
 

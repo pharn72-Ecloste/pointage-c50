@@ -34,6 +34,7 @@ interface ElementsC50 {
   "corr": HTMLElementTagNameMap["div"];
   "cv": HTMLElementTagNameMap["canvas"];
   "detail": HTMLElementTagNameMap["div"];
+  "diagEcran": HTMLElementTagNameMap["p"];
   "dispBody": HTMLElementTagNameMap["tbody"];
   "distList": HTMLElementTagNameMap["datalist"];
   "douteBox": HTMLElementTagNameMap["div"];

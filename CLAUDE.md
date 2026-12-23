@@ -51,8 +51,8 @@ puis propose la fusion.
 
 À chaque livraison :
 
-1. Incrémente le numéro de version affiché sous le titre : cherche `· v46` dans `src/historique.js`.
-2. Incrémente le nom du cache dans `sw.js` (`pointage-c50-v46`). Un test vérifie que les deux numéros sont égaux.
+1. Incrémente le numéro de version affiché sous le titre : cherche `· v47` dans `src/historique.js`.
+2. Incrémente le nom du cache dans `sw.js` (`pointage-c50-v47`). Un test vérifie que les deux numéros sont égaux.
 3. Dis à l'utilisateur quel numéro il doit lire sur son téléphone pour confirmer la mise à jour.
 
 Les séances sont stockées dans le `localStorage` du téléphone (`c50_seances`, `c50_settings`,
@@ -317,6 +317,17 @@ réécrire la référence pour faire passer un test, c'est perdre le garde-fou.
   Mesuré à 360 × 800 : textes de 13 à 30 px (11 à 22 px en v45), contraste ≥ 7,3:1 sauf le bouton photo (4,9:1, blanc sur orange,
   18 px gras ; 4:1 pour les libellés gris de la v45), cibles de 48 à 56 px (42 px pour − / +) ; hauteur 183 px (169 en v45), 302 px
   avec la police à 130 %, sans rien qui déborde. L'écran n'est plus gardé allumé après « Enregistrer », jusqu'à la photo suivante.
+  v47 : sur le S21, le haut de la page passait sous la barre d'état et la barre Stand sous la barre de navigation d'Android.
+  Cause retenue : `viewport-fit=cover` dans la balise viewport, qui demande à Android de dessiner la page jusque sous ses barres
+  (bord à bord, Chrome 135 et suivants selon le guide « edge-to-edge » de Chrome), alors que `env(safe-area-inset-*)` peut y valoir
+  0. Retiré : le navigateur réserve lui-même la place de ses barres, sans vide ajouté par la page (un test le garde). Clavier ouvert
+  sur un champ de texte (pas une liste) : la barre s'efface. Capture du S21 (Samsung Internet, appli ouverte depuis l'icône, navigation
+  à 3 boutons) : environ 26 px cachés en haut et 42 en bas, page aussi haute que l'écran. Marge de secours (`margesEcran`, `src/stand.js`) :
+  si la fenêtre a la hauteur de l'écran, 28 px en haut et 48 en bas, en `max()` avec `env()` (jamais additionnés) ; aucune marge si
+  le système a réservé la place. Ligne de diagnostic `diagEcran` en bas de l'Historique (fenêtre, écran, encarts, mode, thème). Couleurs
+  de la capture : le thème clair recoloré par le mode sombre forcé de Samsung Internet (bouton photo rouge foncé) ; `<meta
+  name="color-scheme" content="light dark">` ajouté pour qu'il prenne le thème sombre de l'appli (efficacité discutée selon les versions).
+  Non vérifié sur le téléphone : à confirmer par l'utilisateur.
   Vérifié dans Chromium à 360 px, Wake Lock simulé ; pas sur Samsung Internet (Wake Lock y existe depuis la version 14, selon
   caniuse et MDN).
 

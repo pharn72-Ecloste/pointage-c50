@@ -200,7 +200,7 @@ function remplace(f, avant, apres) {
 test("import par lot (contrôle v43) : « Coups » reprend la dernière photo, la fourchette compte son coup non localisé", async () => {
   const { contexte, page, erreurs } = await ouvrir();
   const photos = [1, 2, 3].map(i => path.join(RACINE, "tests", "photos", `2026-12-11_photo${i}.jpg`));
-  await page.fill("#fShots", "5");
+  await page.fill("#fShots", "5"); await page.locator("#fShots").blur();
   await page.setInputFiles("#fileLot", photos);
   await page.evaluate(() => document.querySelectorAll("#lotList input[data-c]").forEach((e, i) => {
     if (!(e instanceof HTMLInputElement)) return;
@@ -242,12 +242,20 @@ test("barre Stand (v44) : score en bas d'écran, coups en − / +, écran allum�
     verrous: /** @type {Window & { __verrous?: { actifs: number } }} */ (window).__verrous?.actifs }));
   assert.equal((await barre()).go, "Prendre la photo");
   assert.ok(await page.isVisible("#standBar"));
+  // v47 : clavier ouvert sur un champ, la barre s'efface ; elle revient quand le champ est quitté
+  await page.focus("#fArme");
+  assert.equal(await page.isVisible("#standBar"), false);
+  await page.locator("#fArme").blur();
+  assert.ok(await page.isVisible("#standBar"));
+  // v48 : une liste ne cache pas la barre (elle garde le focus après le choix)
+  const liste = await page.evaluate(() => { const l = document.querySelector("#view-an select"); return l ? "#" + l.id : ""; });
+  if (liste){ await page.focus(liste); assert.ok(await page.isVisible("#standBar")); await page.locator(liste).blur(); }
   const photo = (/** @type {number} */ i) => path.join(RACINE, "tests", "photos", `2026-11-20_photo${i}.jpg`);
   const serie = (/** @type {number} */ n) => page.waitForFunction(k => {
     const e = /** @type {{ curSeries: number, holes: { s?: number }[] } | undefined} */ (window.__c50?.state);
     return !!e && e.curSeries === k && e.holes.filter(h => (h.s || 0) === k).length >= 5;
   }, n, { timeout: PRET_MS });
-  await page.fill("#fShots", "5");
+  await page.fill("#fShots", "5"); await page.locator("#fShots").blur();
   await page.setInputFiles("#fileCam", photo(1)); await serie(0);
   await page.setInputFiles("#fileNextCam", photo(2)); await serie(1);
   // 20/11, série 2 : 47 points, coup 9 à 0,45 mm du cordon 9/10 (mesuré en v43)
@@ -333,7 +341,7 @@ async function recharge(page) { await page.reload(); await appliPrete(page); awa
 
 test("v45 : séance enregistrée puis série suivante, page fermée : la même séance est mise à jour, pas doublée", async () => {
   const { contexte, page, erreurs } = await telephone();
-  await page.fill("#fShots", "5");
+  await page.fill("#fShots", "5"); await page.locator("#fShots").blur();
   await page.setInputFiles("#fileCam", photo20(1)); await serieVue(page, 0);
   await page.setInputFiles("#fileNextCam", photo20(2)); await serieVue(page, 1);
   await enregistre(page);
@@ -355,7 +363,7 @@ test("v45 : − / + règle la prochaine série (comme la maquette) ; « Ajout en
   const photo = (/** @type {number} */ i) => path.join(RACINE, "tests", "photos", `2026-12-11_photo${i}.jpg`);
   /** @param {number} k */
   const serie = async k => { await page.waitForFunction(n => /** @type {{ curSeries: number } | undefined} */ (window.__c50?.state)?.curSeries === n, k, { timeout: PRET_MS }); await page.waitForTimeout(800); };
-  await page.fill("#fShots", "5");
+  await page.fill("#fShots", "5"); await page.locator("#fShots").blur();
   await page.setInputFiles("#fileCam", photo(1)); await serie(0);
   // 11/12 : 5, 4 puis 11 coups. − avant la photo 2 : la photo 1 garde 5 coups, sans nouvelle détection
   const avant = await page.evaluate(() => JSON.stringify(/** @type {{ holes: unknown[] }} */ (window.__c50?.state).holes));
@@ -392,7 +400,7 @@ test("v45 : séance enregistrée puis changement de tireur : pas rangée une deu
     if (!localStorage.getItem("c50_tireurs")) localStorage.setItem("c50_tireurs", JSON.stringify([
       { nom: "Moi", armes: [{ arme: "P320", cal: "9.0", dist: 15 }] }, { nom: "Paul", armes: [{ arme: "Glock", cal: "9.0", dist: 25 }] }]));
   });
-  await page.fill("#fShots", "5");
+  await page.fill("#fShots", "5"); await page.locator("#fShots").blur();
   await page.setInputFiles("#fileCam", photo20(1)); await serieVue(page, 0);
   await enregistre(page);
   await page.selectOption("#fTireur", "1");
@@ -415,7 +423,7 @@ test("v45 : stockage plein à l'ouverture : le brouillon est gardé, puis rangé
       return ecrit.call(this, k, v);
     };
   });
-  await page.fill("#fShots", "5");
+  await page.fill("#fShots", "5"); await page.locator("#fShots").blur();
   await page.setInputFiles("#fileCam", photo20(1)); await serieVue(page, 0);
   await page.setInputFiles("#fileNextCam", photo20(2)); await serieVue(page, 1);
   await page.waitForFunction(() => JSON.parse(localStorage.getItem("c50_brouillon") || "null")?.shots?.length === 10);
@@ -424,7 +432,7 @@ test("v45 : stockage plein à l'ouverture : le brouillon est gardé, puis rangé
   assert.match(await page.textContent("#brouillonBox") || "", /refuse/);
   assert.equal((await historique(page)).length, 0);
   // nouvelle séance, enregistrement refusé puis accepté : le brouillon ne doit jamais être perdu
-  await page.fill("#fShots", "5");
+  await page.fill("#fShots", "5"); await page.locator("#fShots").blur();
   await page.setInputFiles("#fileCam", photo20(1)); await serieVue(page, 0);
   await page.click("#bSave");
   await page.waitForFunction(() => /refuse/.test(document.getElementById("saveMsg")?.textContent || ""));
@@ -443,7 +451,7 @@ test("v45 : stockage plein à l'ouverture : le brouillon est gardé, puis rangé
 
 test("v45 : en revue d'une série ancienne d'un lot, la barre ne prend pas de photo suivante", async () => {
   const { contexte, page, erreurs } = await telephone();
-  await page.fill("#fShots", "5");
+  await page.fill("#fShots", "5"); await page.locator("#fShots").blur();
   await page.setInputFiles("#fileLot", [1, 2, 3].map(photo20));
   await page.click("#lotGo");
   await page.waitForFunction(() => document.getElementById("lotBox")?.hidden === true, null, { timeout: 120000 });
@@ -459,6 +467,33 @@ test("v45 : en revue d'une série ancienne d'un lot, la barre ne prend pas de ph
   await page.waitForFunction(() => document.getElementById("stGo")?.textContent === "Photo série 4");
   assert.deepEqual(erreurs, []);
   await contexte.close();
+});
+
+test("v48 : marge de secours seulement si la page occupe tout l'écran (S21 : 360 × 800), jamais en plus des barres réservées", async () => {
+  /** @param {number} h */
+  const essai = async h => {
+    const contexte = await navigateur.newContext({ viewport: { width: 360, height: h }, screen: { width: 360, height: 800 }, isMobile: true, hasTouch: true });
+    const page = await contexte.newPage();
+    await page.goto(serveur.url);
+    await page.waitForFunction(() => /v\d+/.test(document.getElementById("syncTxt")?.textContent || ""));
+    const m = await page.evaluate(() => {
+      const r = getComputedStyle(document.documentElement), b = /** @type {HTMLElement} */ (document.getElementById("standBar"));
+      const boutons = [...b.querySelectorAll("button")].filter(x => x.offsetParent).map(x => x.getBoundingClientRect().bottom);
+      return { haut: r.paddingTop, barre: getComputedStyle(b).paddingBottom, basBoutons: Math.max(...boutons),
+        diag: document.getElementById("diagEcran")?.textContent || "" };
+    });
+    await contexte.close();
+    return m;
+  };
+  const plein = await essai(800);
+  assert.equal(plein.haut, "28px");
+  assert.equal(plein.barre, "56px");
+  assert.ok(plein.basBoutons <= 800 - 48, `boutons de la barre sous la navigation d'Android : ${plein.basBoutons}`);
+  assert.match(plein.diag, /fenêtre 360×800, écran 360×800.*marge de secours 28\/48 px/);
+  const reserve = await essai(726);   // le système a réservé 26 px en haut et 48 en bas : aucune marge ajoutée
+  assert.equal(reserve.haut, "0px");
+  assert.equal(reserve.barre, "8px");
+  assert.match(reserve.diag, /marge de secours non/);
 });
 
 test("mise à jour sur réseau lent : jamais la nouvelle page avec d'anciens modules (v39)", async () => {

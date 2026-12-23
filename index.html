@@ -2,12 +2,13 @@
 <html lang="fr">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#1B1F1E">
+<meta name="color-scheme" content="light dark">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
-<style>:root{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}body{margin:0}[hidden]{display:none!important}img{max-width:100%}</style>
+<style>:root{padding-top:max(env(safe-area-inset-top,0px),var(--haut,0px));padding-bottom:max(env(safe-area-inset-bottom,0px),var(--bas,0px))}body{margin:0}[hidden]{display:none!important}img{max-width:100%}</style>
 <title>Pointage C50</title>
 </head>
 <body>
@@ -187,8 +188,9 @@ table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
 .brouillon{margin:0 0 12px;padding:10px 12px;border:1px solid var(--warn);border-radius:var(--r);background:var(--surface);font-size:13px;line-height:1.5}
 @media (max-width:760px){
   #view-an{padding-bottom:230px}
-  .stand{display:flex;flex-direction:column;gap:6px;position:fixed;left:0;right:0;bottom:0;z-index:20;padding:8px 10px calc(8px + env(safe-area-inset-bottom,0px));background:var(--surface);border-top:1px solid var(--line-2);box-shadow:0 -4px 16px rgba(0,0,0,.12)}
-  #view-an.occupe .stand-act{opacity:.45;pointer-events:none}
+  .stand{display:flex;flex-direction:column;gap:6px;position:fixed;left:0;right:0;bottom:0;z-index:20;padding:8px 10px calc(8px + max(env(safe-area-inset-bottom,0px),var(--bas,0px)));background:var(--surface);border-top:1px solid var(--line-2);box-shadow:0 -4px 16px rgba(0,0,0,.12)}
+  #view-an.occupe .st-l2,#view-an.occupe .st-l3{opacity:.45;pointer-events:none}
+  .stand.clavier{display:none}
 }
 /* v46 : barre relue pour le plein soleil et le pouce. Trois lignes : le score (gros chiffres, libellés foncés), les actions
    secondaires (corriger la photo affichée, enregistrer), puis le geste principal (coups de la série à venir et photo). Textes de
@@ -405,7 +407,6 @@ table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
         <input id="fileNextCam" type="file" accept="image/*" capture="environment" hidden>
       </div>
     </div>
-    </div>
   </section>
   <!-- LONGUE-VUE / DIRECT -->
 <section id="view-lv" hidden>
@@ -485,6 +486,7 @@ table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
       </div>
       <div id="detail"></div>
     </div>
+    <p class="note" id="diagEcran" style="margin:12px 4px;font-family:var(--mono);font-size:11px"></p>
   </section>
 </div>
 
