@@ -622,3 +622,30 @@ test("v48 : partager une séance importée par lot : une photo par série, depui
   assert.deepEqual(erreurs, []);
   await contexte.close();
 });
+
+test("v48 (contrôle) : coups corrigés après la photo, photo illisible annulée, calage sans photo", async () => {
+  const { contexte, page, erreurs } = await telephone();
+  /** @param {import("playwright").Page} p @returns {Promise<number[][]>} */
+  const coups = async p => (await fichierPartage(p)).doc.photos.map((/** @type {{ serie: number, coups: number }} */ x) => [x.serie, x.coups]);
+  await page.fill("#fShots", "5"); await page.locator("#fShots").blur();
+  await page.setInputFiles("#fileCam", photo20(1)); await serieVue(page, 0);
+  await page.fill("#fShots", "4"); await page.locator("#fShots").dispatchEvent("change"); await page.locator("#fShots").blur();
+  assert.deepEqual(await coups(page), [[0, 4]]);   // « Coups » corrigé après la photo : 4, pas 5
+  await page.fill("#fShots", "5"); await page.locator("#fShots").blur();
+  await page.setInputFiles("#fileNext", photo20(2)); await serieVue(page, 1);
+  await page.fill("#fShots", "6"); await page.locator("#fShots").blur();
+  assert.deepEqual(await coups(page), [[0, 5], [1, 6]]);   // la photo 1 garde la valeur qu'elle avait quand la 2 est arrivée
+  // photo illisible en série 3, puis « Annuler la dernière photo » : les deux vraies photos restent
+  const faux = path.join(TMP, "illisible.jpg"); fs.writeFileSync(faux, Buffer.from("pas une image"));
+  await page.setInputFiles("#fileNext", faux);
+  await page.waitForFunction(() => /Photo non chargée/.test(document.getElementById("hint")?.textContent || ""));
+  await page.click("#bPrevPhoto");
+  await page.waitForFunction(() => /** @type {{ curSeries: number } | undefined} */ (window.__c50?.state)?.curSeries === 1);
+  assert.deepEqual((await coups(page)).map((/** @type {number[]} */ x) => x[0]), [0, 1]);
+  // image sans fichier (calage Longue-Vue) : nouvelle séance sans photo, rien à partager
+  await page.evaluate(() => { const c = /** @type {{ setImage: (c: HTMLCanvasElement, s: boolean) => void, makeSample: () => HTMLCanvasElement }} */ (/** @type {unknown} */ (window.__c50)); c.setImage(c.makeSample(), false); });
+  await page.waitForTimeout(300);
+  assert.equal(await page.isHidden("#shareCard"), true);
+  assert.deepEqual(erreurs, []);
+  await contexte.close();
+});

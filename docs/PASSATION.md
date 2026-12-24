@@ -750,6 +750,14 @@ partait sans photo : la sauvegarde `.json` ne garde que les coups, et contient t
   à contrôler sur les photos avant tout ajout.
 - Non vérifié sur un téléphone : `navigator.canShare` avec un fichier (Samsung Internet, autres marques). Si le téléphone ne
   partage pas de fichier, seul « Enregistrer le fichier » est proposé.
+- Contrôle avant fusion (24/12), 4 défauts reproduits et corrigés, chacun avec un test qui échoue sur la première version :
+  l'outil de déballage écrivait hors du dossier prévu avec une date piégée et plantait sur un fichier abîmé (tout est vérifié
+  avant d'écrire) ; « Coups » corrigé après la photo restait figé (les coups sont relus au partage : champ « Coups » pour la
+  dernière photo, coups du lot en revue, valeur d'avant la photo suivante pour les précédentes) ; photo illisible puis « Annuler
+  la dernière photo » retirait une vraie photo (la liste suit maintenant les séries restaurées) ; après un calage Longue-Vue, les
+  photos de la séance précédente partaient (setImage tient la liste : une image sans fichier ouvre une séance sans photo).
+- Mention « © 2026 Pascal, tous droits réservés » (demande du 24/12) : `LICENSE`, `README.md`, bas de l'onglet Historique. Le
+  dépôt reste public, sans licence accordée.
 - Joint à cette version : `margesEcran` compare désormais les proportions de la fenêtre et de l'écran (le S21 donne une fenêtre
   de 411 × 914 pour un écran de 360 × 800) ; un onglet de 800 px de haut ne prend plus la marge de secours. Test à 411 px ajouté.
 
