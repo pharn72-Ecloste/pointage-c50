@@ -195,6 +195,11 @@ function detectHoles(rawOnly){
   /** @param {Composante} cp */
   const isBand = cp => { if (!raw) return false; const rc = raw.comps[raw.lab[cp.px[0]] - 1]; if (!rc) return false;
     const rw = (rc.maxx-rc.minx+1)/pm, rh = (rc.maxy-rc.miny+1)/pm; if (!(rw > 150 && rh < 0.5*rw)) return false;
+    // v50 : un trou posé sur un cordon reste relié, sur le masque brut, à l'arc imprimé, qui a lui aussi l'allure d'une bande
+    // (24/12 : trou sur le cordon 4/5, tache brute de 215 × 89 mm, rejeté comme élastique). Mesures : arcs de cordon, 86 à 88 %
+    // des pixels à moins de 1,5 mm d'un cordon (rayon multiple de 25 mm) ; élastiques du 20/11 et du 11/12, 11 à 13 %.
+    let surCordon = 0; for (const k of rc.px){ const r = rr[k]; if (Math.abs(r - ZONE_W*Math.round(r/ZONE_W)) < 1.5) surCordon++; }
+    if (surCordon > 0.5*rc.px.length) return false;
     let sx=0, sy=0; for (const k of cp.px){ sx += UX[k]; sy += UY[k]; } return Math.hypot(sx/cp.area, sy/cp.area) > R_BLACK + 5; };
   const rejected = {bord:0, flou:0, taille:0, chiffre:0, ombre:0, bande:0};
   let blobs = comps.filter(cp => {

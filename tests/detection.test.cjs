@@ -28,6 +28,8 @@
 //     allongé découpé en deux. 11/10 : 30 sur 30, 0 en trop (28 et 4 avant) ; autres séances du banc inchangées sur la vérité.
 //   Séances du 20/11/2026 (3 × 5 coups) et du 11/12/2026 (5 + 4 + 11 coups) ajoutées : 14 sur 15, 1 en trop ; 18 sur 20, 1 en trop
 //     (v34 : 9 sur 15, 5 en trop ; 15 sur 20, 3 en trop).
+// v50 : un trou relié à un arc de cordon n'est plus pris pour un élastique. Séance du 24/12/2026 ajoutée (1 photo, 10 coups),
+//     jouée aussi « sans lissage » : 10 sur 10, 0 en trop (la v48 : 9 sur 10 sans lissage, trou du cordon rejeté).
 // Rotation entre photos (v22) : chaque photo est comparée à l'angle de référence `rotRef` (°, par rapport à la photo 1,
 //   signe de l'appli), à 0,2° près. Référence mesurée hors de l'appli par corrélation angulaire de chacun des trois
 //   anneaux de chiffres (9, 8 et 7) entre la photo k et la photo 1 analysées seules ; les trois anneaux concordent à
@@ -80,6 +82,17 @@ const SEANCES = [
   { nom: "13/12/2026", ref: "attendu-2026-12-13.json", coups: [15],
     verite: "verite-2026-12-13.json", plancher: { trouves: 12, enTrop: 3 },
     photos: ["2026-12-13_photo1.jpg"] },
+  // 24/12/2026 : 15 m, une seule photo de 10 coups (fichier « Partager cette séance »). Pièges : trou posé sur le cordon 4/5,
+  // relié à l'arc imprimé sur le masque brut et rejeté comme élastique par la v48 ; trou posé sur le « 7 » du bas.
+  // Le défaut ne se voit qu'avec une réduction d'image sans lissage (sansLissage), plus proche de ce qu'a donné le téléphone :
+  // la séance est jouée dans les deux rendus. Rendu normal : le trou du « 7 » est écarté comme fragment de chiffre (aire
+  // 21,9 mm² pour un seuil de 22,9), non localisé.
+  { nom: "24/12/2026", ref: "attendu-2026-12-24.json", coups: [10],
+    verite: "verite-2026-12-24.json", plancher: { trouves: 9, enTrop: 0 },
+    photos: ["2026-12-24_photo1.jpg"] },
+  { nom: "24/12/2026, sans lissage", ref: "attendu-2026-12-24-sans-lissage.json", coups: [10], sansLissage: true,
+    verite: "verite-2026-12-24.json", plancher: { trouves: 10, enTrop: 0 },
+    photos: ["2026-12-24_photo1.jpg"] },
 ];
 const TOL_VERITE_MM = 3.0;   // un coup est « retrouvé » s'il est à moins de 3 mm de la position de l'utilisateur, dans la même série
 // photo recadrée de 200 px en haut -> même échelle, centre décalé de 200 px vers le haut
@@ -93,6 +106,10 @@ const TOL_MM = 1.0;   // tolérance sur la position des trous isolés
   const opts = process.env.PW_CHROMIUM ? { executablePath: process.env.PW_CHROMIUM } : {};
   const browser = await chromium.launch(opts);
   const page = await browser.newPage({ viewport: { width: 1400, height: 1200 } });
+  // v50 : rendu « sans lissage » (séances marquées sansLissage) : toute image dessinée sur un canvas est réduite sans
+  // lissage, comme le fait vraisemblablement le téléphone (hypothèse : la v48 y a rejeté un trou que Chromium de bureau garde).
+  await page.addInitScript(() => { const d = CanvasRenderingContext2D.prototype.drawImage;
+    CanvasRenderingContext2D.prototype.drawImage = function (...a) { if (window.__sansLissage) this.imageSmoothingEnabled = false; return d.apply(this, a); }; });
   const errors = []; page.on("pageerror", e => errors.push(e.message));
   // v38 : servie en http (les modules ne se chargent pas en file://)
   const serveur = await demarrer(ROOT);
@@ -124,6 +141,7 @@ const TOL_MM = 1.0;   // tolérance sur la position des trous isolés
 
   const resultats = [];
   for (const se of SEANCES){
+    await page.evaluate(v => { window.__sansLissage = v; }, !!se.sansLissage);
     await page.selectOption("#fCal", se.cal || "9.0");
     const r = [];
     for (let i = 0; i < se.photos.length; i++){
@@ -138,6 +156,7 @@ const TOL_MM = 1.0;   // tolérance sur la position des trous isolés
     }
     resultats.push(r);
   }
+  await page.evaluate(() => { window.__sansLissage = false; });
   const recadrages = [];
   await page.selectOption("#fCal", "9.0"); await page.fill("#fShots", "10");
   for (const rc of RECADRAGES){

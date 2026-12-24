@@ -792,7 +792,9 @@ Trouvé par le contrôle de la v49, préexistant : changer « Coups » relançai
   demande. Le nombre annoncé de la série du lot est bien retenu (compteur « pour N coups annoncés »).
 - Revue de la dernière série d'un lot après ◀ ▶ : les trous sont reconstruits depuis les mm, la série est donc « inconnue » et
   « Coups » ne relance plus la détection (le bouton, si).
-- Numéro v51 : la v50 (trou collé à un cordon) est préparée à part ; à recaler après sa fusion.
+- Message quand « Coups » ne relance rien : il ne dit plus « tu as corrigé à la main » (faux après « Annuler la dernière photo »
+  ou un aller-retour ◀ ▶), seulement que la détection n'est pas relancée pour ne pas écraser une correction.
+- Numéro v51 : branche recalée sur main après la fusion de la v50 (trou collé à un cordon), le 24/12.
 
 ## Pistes d'évolution
 
