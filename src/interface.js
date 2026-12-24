@@ -515,7 +515,8 @@ function restorePhoto(){
   const snap = photoSnap, n = (state.curSeries||0) + 1; photoSnap = null;
   Object.keys(state).forEach(k => { if (!(k in snap)) Reflect.deleteProperty(state, k); }); Object.assign(state, snap);
   lastFileSig = snap.fileSig ?? null; delete state.fileSig;
-  photosSeance = photosSeance.filter(p => p.serie <= (state.curSeries || 0));   // contrôle v48 : une photo illisible n'avait rien ajouté $("bUndo").disabled = true; $("bPrevPhoto").hidden = true;
+  $("bUndo").disabled = true; $("bPrevPhoto").hidden = true;
+  photosSeance = photosSeance.filter(p => p.serie <= (state.curSeries || 0));   // contrôle v48 : une photo illisible n'avait rien ajouté
   $("badge").hidden = !state.sample && !state.curSeries; $("badge").textContent = `Série ${(state.curSeries||0)+1}`;
   fit(); setMode("add"); refresh();
   $("hint").innerHTML = `<b>Dernière photo retirée</b> : la série ${n} et ses impacts sont supprimés. La photo précédente est revenue.`;

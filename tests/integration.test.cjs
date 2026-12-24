@@ -583,6 +583,8 @@ test("v48 : partager une séance photo par photo : photos sans métadonnées, co
   await page.setInputFiles("#fileNext", photoAvecExif(3)); await serieVue(page, 2);
   await page.click("#bPrevPhoto");   // « Annuler la dernière photo » : la photo 3 ne part pas
   await page.waitForFunction(() => /** @type {{ curSeries: number } | undefined} */ (window.__c50?.state)?.curSeries === 1);
+  assert.equal(await page.isHidden("#bPrevPhoto"), true);   // un seul niveau : le bouton disparaît après usage
+  assert.equal(await page.isDisabled("#bUndo"), true);
   assert.equal(await page.isHidden("#shareCard"), false);
   const { nom, doc } = await fichierPartage(page);
   assert.match(nom, /^pointage-c50-partage-\d{4}-\d{2}-\d{2}\.json$/);
