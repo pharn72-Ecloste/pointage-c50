@@ -778,6 +778,22 @@ avec un coup en moins dans la vérité. Choix de l'utilisateur (carte du 24/12) 
 - Sur la photo d'essai de l'utilisateur, relue par la v49 avec « Coups » vide : 9 trous détectés, avertissement « Série 1 : 9
   trous placés, mais « Coups » est vide ». Le contrôle ne voit pas un trou oublié si « Coups » est faux de la même façon.
 
+## v51 (24/12/2026) : changer « Coups » n'efface plus les corrections
+
+Trouvé par le contrôle de la v49, préexistant : changer « Coups » relançait toujours la détection de la série affichée
+(`detectAndMerge`). Les corrections à la main de cette série disparaissaient, et en revue d'une ancienne série d'un lot ses trous
+étaient remplacés par une détection faite contre la dernière photo. L'alerte de partage de la v49 invite justement à corriger
+« Coups ». Choix de l'utilisateur (carte du 24/12) : corriger.
+
+- `sigDetection` (`src/interface.js`) garde les trous de la série affichée juste après chaque détection (photo, « Détecter les
+  impacts », couleur des trous, « Coups »). Au changement de « Coups », la détection n'est relancée que si cette série n'a pas bougé
+  depuis ; sinon (trou ajouté, déplacé, effacé, points fixés), et toujours en revue d'une ancienne série d'un lot ou après
+  « Annuler la dernière photo » (série inconnue), les trous restent et un message le dit. « Détecter les impacts » relance à la
+  demande. Le nombre annoncé de la série du lot est bien retenu (compteur « pour N coups annoncés »).
+- Revue de la dernière série d'un lot après ◀ ▶ : les trous sont reconstruits depuis les mm, la série est donc « inconnue » et
+  « Coups » ne relance plus la détection (le bouton, si).
+- Numéro v51 : la v50 (trou collé à un cordon) est préparée à part ; à recaler après sa fusion.
+
 ## Pistes d'évolution
 
 L'utilisateur a dit avoir des idées d'évolution sans les avoir encore détaillées : demande-les lui avant de

@@ -52,8 +52,8 @@ puis propose la fusion.
 
 À chaque livraison :
 
-1. Incrémente le numéro de version affiché sous le titre : cherche `· v49` dans `src/historique.js`.
-2. Incrémente le nom du cache dans `sw.js` (`pointage-c50-v49`). Un test vérifie que les deux numéros sont égaux.
+1. Incrémente le numéro de version affiché sous le titre : cherche `· v51` dans `src/historique.js`.
+2. Incrémente le nom du cache dans `sw.js` (`pointage-c50-v51`). Un test vérifie que les deux numéros sont égaux.
 3. Dis à l'utilisateur quel numéro il doit lire sur son téléphone pour confirmer la mise à jour.
 
 Les séances sont stockées dans le `localStorage` du téléphone (`c50_seances`, `c50_settings`,
@@ -340,6 +340,9 @@ réécrire la référence pour faire passer un test, c'est perdre le garde-fou.
   d'un camarade n'entrent dans le dépôt public qu'avec son accord.
   v49 : avant de préparer le fichier, un écart entre « Coups » et les trous placés d'une série (ou « Coups » vide) est signalé
   série par série, comme un coup en position estimée (pointillé) ; « Préparer quand même » passe outre.
+- Changer « Coups » (v51) relance la détection de la série affichée seulement si elle n'a pas été retouchée à la main depuis sa
+  dernière détection (trou ajouté, déplacé, effacé, points fixés) ; jamais en revue d'une ancienne série d'un lot, ni après
+  « Annuler la dernière photo ». Sinon les trous restent et un message le dit ; « Détecter les impacts » relance à la demande.
 
 ## À ne jamais faire
 

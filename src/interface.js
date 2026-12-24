@@ -258,17 +258,36 @@ function sampleHue(q){
   for (let j=0;j<d.length;j+=4){ const [hh,ss,vv] = rgbHSV(d[j],d[j+1],d[j+2]); if (ss>0.25 && vv>0.1 && vv<0.9){ sx+=Math.cos(hh*Math.PI/180)*ss; sy+=Math.sin(hh*Math.PI/180)*ss; n++; } }
   if (n < 5){ $("hint").innerHTML = "<b>Pas de couleur nette ici.</b> Touche le centre d'un trou où le fond est bien visible, ou passe en détection par contraste (fond gris ou blanc)."; return; }
   state.holeHue = ((Math.atan2(sy,sx)*180/Math.PI)+360)%360;
-  pushUndo(); state.holes = detectAndMerge(); setMode("add"); refresh();
+  pushUndo(); state.holes = detectAndMerge(); noteDetection(); setMode("add"); refresh();
 }
 $("bPick").onclick = () => {
-  if (state.holeHue != null){ state.holeHue = null; pushUndo(); state.holes = detectAndMerge(); setMode("add"); refresh(); return; }   // retour à la détection automatique
+  if (state.holeHue != null){ state.holeHue = null; pushUndo(); state.holes = detectAndMerge(); noteDetection(); setMode("add"); refresh(); return; }   // retour à la détection automatique
   if (state.mode === "pick") setMode("add"); else setMode("pick");
 };
-$("fShots").addEventListener("change", () => { if (!state.img) return; pushUndo(); state.holes = detectAndMerge(); refresh(); });
+// v51 : changer « Coups » relance la détection de la série affichée pour chercher ce nombre de trous, mais seulement si l'utilisateur
+// n'a pas touché à cette série depuis la dernière détection. Avant, un trou ajouté, déplacé, effacé ou des points fixés à la main
+// disparaissaient ; en revue d'une ancienne série d'un lot, ses trous étaient remplacés par une détection faite contre la
+// dernière photo (contrôle v49). L'alerte de partage de la v49 invite justement à corriger « Coups ».
+/** @type {string | null} trous de la série affichée juste après sa dernière détection (null : inconnu, rien n'est relancé) */
+let sigDetection = null;
+const sigSerie = () => JSON.stringify(state.holes.filter(h => (h.s || 0) === (state.curSeries || 0))
+  .map(h => [Math.round(h.x * 10), Math.round(h.y * 10), h.o ?? null, !!h.manual, !!h.est]));
+const noteDetection = () => { sigDetection = sigSerie(); };
+$("fShots").addEventListener("change", () => { if (!state.img) return;
+  const ancienne = !!lot && !lot.running && lot.k !== lot.items.length - 1;
+  if (ancienne || sigDetection === null || sigSerie() !== sigDetection){
+    refresh();
+    const n = (state.curSeries || 0) + 1;
+    $("hint").innerHTML = `<b>« Coups » mis à jour, trous de la série ${n} gardés.</b> `
+      + (ancienne ? "La détection ne se relance que sur la dernière série d'un lot."
+        : "Tu as corrigé cette série à la main : la détection n'est pas relancée. Touche « Détecter les impacts » pour la relancer (tes corrections seraient remplacées).");
+    return;
+  }
+  pushUndo(); state.holes = detectAndMerge(); noteDetection(); refresh(); });
 $("bUndo").onclick = () => { const s = state.undo.pop(); if (s){
     /** @type {{holes: Trou[], handles: Poignees | null, persp?: [number, number]}} */ const o = JSON.parse(s);   /* écrit par pushUndo */ state.holes=o.holes; state.handles=o.handles; state.persp=o.persp||[0,0]; } $("bUndo").disabled = !state.undo.length; refresh(); };
 $("bClear").onclick = () => { if (!state.holes.length) return; pushUndo(); state.holes = []; refresh(); };
-$("bDetect").onclick = () => { pushUndo(); state.holes = detectAndMerge(); refresh(); };
+$("bDetect").onclick = () => { pushUndo(); state.holes = detectAndMerge(); noteDetection(); refresh(); };
 $("bAutoCal").onclick = () => { pushUndo(); const ok = calibrate(); if (!ok || state.calSuspect) setMode("calib"); fit(); refresh(); if (ok && state.calSuspect) $("hint").innerHTML = CAL_DOUTE + HINTS.calib; };
 
 // photo → zone de dessin prête pour l'analyse. Toujours le même résultat pour un même fichier : la revue d'un lot
@@ -470,7 +489,7 @@ async function lotShow(k){
     const toImg = h => { const p = mmToImg(cal, h.mm.x, h.mm.y), {mm, ...reste} = h; return {...reste, x: p.x, y: p.y}; };
     state.holes = l.master.filter(h => (h.s||0) <= k).map(toImg);
     l.hidden = l.master.filter(h => (h.s||0) > k);
-    l.k = k; state.curSeries = k; state.undo = []; $("bUndo").disabled = true;
+    l.k = k; state.curSeries = k; state.undo = []; $("bUndo").disabled = true; sigDetection = null;   // v51 : pas de nouvelle détection
     $("fShots").value = String(it.coups);
     fit(); setMode(it.doute ? "calib" : "add");
     if (it.doute) $("hint").innerHTML = CAL_DOUTE + HINTS.calib;
@@ -515,7 +534,7 @@ function restorePhoto(){
   const snap = photoSnap, n = (state.curSeries||0) + 1; photoSnap = null;
   Object.keys(state).forEach(k => { if (!(k in snap)) Reflect.deleteProperty(state, k); }); Object.assign(state, snap);
   lastFileSig = snap.fileSig ?? null; delete state.fileSig;
-  $("bUndo").disabled = true; $("bPrevPhoto").hidden = true;
+  $("bUndo").disabled = true; $("bPrevPhoto").hidden = true; sigDetection = null;
   photosSeance = photosSeance.filter(p => p.serie <= (state.curSeries || 0));   // contrôle v48 : une photo illisible n'avait rien ajouté
   $("badge").hidden = !state.sample && !state.curSeries; $("badge").textContent = `Série ${(state.curSeries||0)+1}`;
   fit(); setMode("add"); refresh();
@@ -555,6 +574,7 @@ function setImage(canvas, isSample, next){
     /** @type {Trou} */ const h = {x:p.x, y:p.y, s:c.s, split:c.split}; if (c.o != null) h.o = c.o; if (c.manual) h.manual = true; if (c.est) h.est = true; if (c.diff) h.diff = true; return h; }) : [];
   // calage douteux : mieux vaut ne rien détecter que remplir la cible de faux impacts
   state.holes = old.concat(!ok || doute ? [] : diffRefine(detectHoles()).map(h => ({...h, s: state.curSeries})));
+  noteDetection();
   fit(); setMode(ok && !doute ? "add" : "calib");
   if (!ok) $("hint").innerHTML = "<b>Visuel noir non trouvé automatiquement.</b> Aucun impact n'a été détecté. " + HINTS.calib + " Puis touche « Détecter les impacts ».";
   if (doute) $("hint").innerHTML = CAL_DOUTE + "Aucun impact n'a été détecté. " + HINTS.calib + " Puis touche « Détecter les impacts ».";
