@@ -1,0 +1,63 @@
+{
+ "seance": "24/12/2026",
+ "source": "fichier « Partager cette séance » (v48), une photo, « Coups » laissé vide. Les 9 premiers coups : détection v48 du téléphone, sans correction, vérifiés sur la photo. Le 10e (trou sur le cordon 4/5, oublié par la v48) : position mesurée par l'appli v50, vérifiée sur la photo. Nombre de coups (10) confirmé par l'utilisateur le 24/12/2026.",
+ "calibre": "9 mm Luger",
+ "caliberMm": 9,
+ "distanceM": 15,
+ "mun": "MAGTECH 124 GR",
+ "coupsParPhoto": [
+  10
+ ],
+ "shots": [
+  [
+   5,
+   39.1,
+   0
+  ],
+  [
+   52.9,
+   29.9,
+   0
+  ],
+  [
+   28.4,
+   18.5,
+   0
+  ],
+  [
+   -71.4,
+   -44.2,
+   0
+  ],
+  [
+   37.5,
+   -60.8,
+   0
+  ],
+  [
+   147.7,
+   -60.3,
+   0
+  ],
+  [
+   -6.7,
+   -92.1,
+   0
+  ],
+  [
+   23.7,
+   -126.8,
+   0
+  ],
+  [
+   -70.1,
+   -144.8,
+   0
+  ],
+  [
+   -43.0,
+   -145.3,
+   0
+  ]
+ ]
+}
