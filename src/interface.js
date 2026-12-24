@@ -280,7 +280,7 @@ $("fShots").addEventListener("change", () => { if (!state.img) return;
     const n = (state.curSeries || 0) + 1;
     $("hint").innerHTML = `<b>« Coups » mis à jour, trous de la série ${n} gardés.</b> `
       + (ancienne ? "La détection ne se relance que sur la dernière série d'un lot."
-        : "Tu as corrigé cette série à la main : la détection n'est pas relancée. Touche « Détecter les impacts » pour la relancer (tes corrections seraient remplacées).");
+        : "La détection n'est pas relancée, pour ne pas écraser une correction faite à la main. Touche « Détecter les impacts » pour la relancer (les trous de cette série seraient remplacés).");
     return;
   }
   pushUndo(); state.holes = detectAndMerge(); noteDetection(); refresh(); });
