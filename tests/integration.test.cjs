@@ -715,3 +715,49 @@ test("v49 (contrôle) : l'alerte disparaît dès que la séance change ; un coup
   assert.deepEqual(erreurs, []);
   await contexte.close();
 });
+
+// ---------- v51 : changer « Coups » n'efface plus les corrections ----------
+/** Trous d'une série, arrondis au dixième de pixel. @param {import("playwright").Page} page @param {number} k */
+const trousSerie = (page, k) => page.evaluate(n => JSON.stringify(/** @type {{ holes: { x: number, y: number, s?: number, manual?: boolean }[] }} */ (window.__c50?.state).holes
+  .filter(h => (h.s || 0) === n).map(h => [Math.round(h.x * 10), Math.round(h.y * 10), !!h.manual])), k);
+
+test("v51 : « Coups » changé après une correction à la main : la série n'est pas redétectée, rien n'est effacé", async () => {
+  const { contexte, page, erreurs } = await telephone();
+  await page.fill("#fShots", "5"); await page.locator("#fShots").blur();
+  await page.setInputFiles("#fileCam", photo20(1)); await serieVue(page, 0);
+  // trou ajouté à la main (comme un toucher en mode ajout)
+  await page.evaluate(() => { const e = /** @type {{ holes: { x: number, y: number, s?: number, manual?: boolean }[] }} */ (window.__c50?.state);
+    const h = e.holes[0]; if (h) e.holes.push({ x: h.x + 120, y: h.y + 80, s: 0, manual: true }); });
+  const avant = await trousSerie(page, 0);
+  await page.fill("#fShots", "6"); await page.locator("#fShots").blur();
+  await page.waitForFunction(() => /trous de la série 1 gardés/.test(document.getElementById("hint")?.textContent || ""));
+  assert.equal(await trousSerie(page, 0), avant);
+  // « Détecter les impacts » relance quand même la détection, à la demande
+  await page.click("#bDetect");
+  assert.notEqual(await trousSerie(page, 0), avant);
+  // série non retouchée depuis cette détection : « Coups » relance la détection comme avant
+  const pile = () => page.evaluate(() => /** @type {{ undo: unknown[] }} */ (window.__c50?.state).undo.length);
+  const n0 = await pile();
+  await page.fill("#fShots", "5"); await page.locator("#fShots").blur();
+  await page.waitForTimeout(300);
+  assert.equal(await pile(), n0 + 1);   // nouvelle détection (annulable), comme avant la v51
+  assert.deepEqual(erreurs, []);
+  await contexte.close();
+});
+
+test("v51 : « Coups » changé en revue d'une ancienne série d'un lot : ses trous restent, le nombre est retenu", async () => {
+  const { contexte, page, erreurs } = await telephone();
+  await page.fill("#fShots", "5"); await page.locator("#fShots").blur();
+  await page.setInputFiles("#fileLot", [1, 2, 3].map(photo20));
+  await page.click("#lotGo");
+  await page.waitForFunction(() => document.getElementById("lotBox")?.hidden === true, null, { timeout: 120000 });
+  await page.click("#lotPrev");
+  await page.waitForFunction(() => /Série 2/.test(document.getElementById("lotLbl")?.textContent || ""));
+  const avant = await trousSerie(page, 1);
+  await page.fill("#fShots", "6"); await page.locator("#fShots").blur();
+  await page.waitForFunction(() => /trous de la série 2 gardés/.test(document.getElementById("hint")?.textContent || ""));
+  assert.equal(await trousSerie(page, 1), avant);
+  assert.match(await page.textContent("#lotInfo") || "", /pour 6 coups annoncés/);
+  assert.deepEqual(erreurs, []);
+  await contexte.close();
+});
