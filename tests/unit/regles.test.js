@@ -63,3 +63,28 @@ test("types/elements.d.ts à jour avec les id de index.html (sinon : node outils
 test("les dix modules typés le restent (lot 2)", () => {
   for (const f of ["commun", "score", "calage", "detection", "series", "interface", "donnees", "historique", "longue-vue", "main"]) assert.match(lire(`src/${f}.js`), /^\/\/ @ts-check\n/, f);
 });
+
+test("v48 : outils/partage.cjs refuse un fichier piégé ou abîmé sans rien écrire hors du dossier prévu", async () => {
+  const { mkdtempSync, writeFileSync, existsSync, readdirSync: lister } = await import("node:fs");
+  const { tmpdir } = await import("node:os");
+  const base = mkdtempSync(join(tmpdir(), "c50-partage-")), sortie = join(base, "a", "b");
+  const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xd9]).toString("base64");
+  const bon = { app: "pointage-c50", type: "partage", v: 1, version: "v48", date: "2026-12-24", calibre: "9 mm", caliberMm: 9, distanceM: 25,
+    mun: "", pos: "", series: 1, coupsParPhoto: [1], shots: [[1, 2, 0]], photos: [{ nom: "photo-01.jpg", serie: 0, coups: 1, largeur: 1, hauteur: 1, jpeg }] };
+  /** @param {unknown} doc @param {string} [brut] */
+  const lance = (doc, brut) => { const f = join(base, "recu.txt"); writeFileSync(f, brut ?? JSON.stringify(doc));
+    return spawnSync(process.execPath, [join(RACINE, "outils", "partage.cjs"), f, sortie], { encoding: "utf8" }); };
+  const pieges = [{ ...bon, date: "../../x" }, { ...bon, photos: [{ ...bon.photos[0], serie: "../../y" }] }, { ...bon, photos: [{ ...bon.photos[0], serie: 5 }] },
+    { ...bon, shots: [[1, "a", 0]] }, { ...bon, photos: [{ ...bon.photos[0], jpeg: "AAAA" }] }, { ...bon, photos: undefined }];
+  for (const p of pieges) {
+    const r = lance(p);
+    assert.equal(r.status, 1, r.stderr); assert.match(r.stderr, /Fichier refusé/); assert.doesNotMatch(r.stderr, /at .*\.cjs/);
+  }
+  const abime = lance(null, '{"app":"pointage-c50", "type": "partage", "date": "2026-');
+  assert.equal(abime.status, 1); assert.match(abime.stderr, /Fichier refusé : illisible/);
+  assert.equal(existsSync(sortie), false);
+  assert.deepEqual(lister(base).sort(), ["recu.txt"]);
+  const r = lance(bon);
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(lister(sortie).sort(), ["2026-12-24_serie1.jpg", "verite-2026-12-24.json"]);
+});

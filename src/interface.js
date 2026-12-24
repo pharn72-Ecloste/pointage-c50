@@ -305,6 +305,41 @@ function decodeImage(file){
     im.src = url;
   });
 }
+// v48 : photos de la séance en cours, pour « Partager cette séance ». Seule une référence au fichier est gardée (aucune
+// image en mémoire) ; le partage la relit et la recopie sans ses métadonnées. La sauvegarde .json ne contient aucune photo,
+// et rien n'est gardé après la fermeture de la page.
+/** @typedef {{file: File, serie: number, coups: number}} PhotoSeance */
+/** @type {PhotoSeance[]} */ let photosSeance = [];
+/** @type {File | null} fichier de la photo que setImage va afficher (null : image sans fichier, calage Longue-Vue ou exemple) */
+let photoEnCours = null;
+/** @type {number | null} coups annoncés de la photo précédente, tels qu'ils étaient juste avant la nouvelle */
+let coupsAvant = null;
+/**
+ * Retient le fichier de la photo que setImage va afficher, juste avant l'appel.
+ * @param {File} file @param {number | null} avant champ « Coups » avant l'arrivée de cette photo (il valait pour la précédente)
+ */
+function notePhoto(file, avant){ photoEnCours = file; coupsAvant = avant; }
+/** Tenu par setImage : une nouvelle séance repart de sa seule photo (ou d'aucune, après un calage Longue-Vue : contrôle v48),
+ * une photo de série suivante s'ajoute avec sa série (déjà ouverte par prepareNextSeries). @param {boolean} [next] */
+function suitPhotos(next){
+  const f = photoEnCours, avant = coupsAvant; photoEnCours = null; coupsAvant = null;
+  const der = photosSeance[photosSeance.length - 1];
+  if (next && der && avant != null) der.coups = avant;
+  if (!next) photosSeance = [];
+  if (f) photosSeance.push({file: f, serie: next ? state.curSeries || 0 : 0, coups: nbCoups()});
+}
+/**
+ * Photos de la séance en cours, avec les coups annoncés tels qu'ils sont maintenant (contrôle v48 : « Coups » corrigé après la
+ * photo restait figé dans le fichier). En revue d'un lot, les coups de chaque photo du lot ; sinon le champ « Coups » vaut pour
+ * la dernière photo, les précédentes gardent ceux qu'elles avaient quand la suivante est arrivée.
+ * @returns {PhotoSeance[]}
+ */
+function photosDeLaSeance(){
+  const l = lot;
+  if (l && !l.running && l.items.length && photosSeance.length === l.items.length)
+    return photosSeance.map((p, i) => ({...p, coups: l.items[i]?.coups ?? p.coups}));
+  return photosSeance.map((p, i) => i === photosSeance.length - 1 ? {...p, coups: nbCoups()} : {...p});
+}
 /** @type {(() => void)[]} v45 : à faire quand une photo arrive, avant son analyse (barre Stand : coups de la prochaine série) */
 const avantPhoto = [];
 /** @param {() => void} f */
@@ -314,7 +349,7 @@ function loadFile(file, next){
   if (!file || occupe()) return;
   lastFileSig = fileSig(file);
   if (!next) lotEnd();
-  decodeFile(file).then(c => { for (const f of avantPhoto) f(); setImage(c, false, next); }, e => { $("hint").innerHTML = `<b>Photo non chargée.</b> ${esc(msgErreur(e))}`; });
+  decodeFile(file).then(c => { const avant = nbCoups(); for (const f of avantPhoto) f(); notePhoto(file, avant); setImage(c, false, next); }, e => { $("hint").innerHTML = `<b>Photo non chargée.</b> ${esc(msgErreur(e))}`; });
 }
 
 // ---------- import d'une séance par lot (v29) ----------
@@ -341,6 +376,8 @@ function lotSort(files){
   return {items, ordre: parNum ? "rangées par numéro de fichier" : "rangées par date de prise de vue"};
 }
 function lotEnd(){
+  // v48 : les coups corrigés pendant la revue suivent les photos de la séance (partage)
+  if (lot && !lot.running && lot.items.length === photosSeance.length) lot.items.forEach((it, i) => { const p = photosSeance[i]; if (p) p.coups = it.coups; });
   if (lot) lot.items.forEach(it => { if (it.url) URL.revokeObjectURL(it.url); });
   lot = null; $("lotBox").hidden = true; $("lotNav").hidden = true; $("bNext").hidden = false; $("bDetect").disabled = false;
 }
@@ -394,7 +431,7 @@ $("lotGo").onclick = async () => {
       $("fShots").value = String(its[i].coups);
       const c = await decodeFile(its[i].file);
       if (i && !prepareNextSeries()){ $("lotProg").textContent = `Arrêt à la photo ${i+1} : la photo précédente n'est pas calée. Recale-la puis recommence.`; its.length = i; break; }
-      setImage(c, false, i > 0);
+      notePhoto(its[i].file, i ? its[i-1]?.coups ?? null : null); setImage(c, false, i > 0);
       its[i].cal = calCopy(); its[i].doute = !getCal() || !!state.calSuspect;
       its[i].ring = state.ringRef && state.ringRef.img === state.img ? state.ringRef : null;   // anneaux bruts de cette photo
       its[i].found = state.holes.filter(h => (h.s||0) === state.curSeries && !h.est).length;   // estimés exclus : à vérifier
@@ -477,7 +514,9 @@ function restorePhoto(){
   if (!photoSnap) return;
   const snap = photoSnap, n = (state.curSeries||0) + 1; photoSnap = null;
   Object.keys(state).forEach(k => { if (!(k in snap)) Reflect.deleteProperty(state, k); }); Object.assign(state, snap);
-  lastFileSig = snap.fileSig ?? null; delete state.fileSig; $("bUndo").disabled = true; $("bPrevPhoto").hidden = true;
+  lastFileSig = snap.fileSig ?? null; delete state.fileSig;
+  $("bUndo").disabled = true; $("bPrevPhoto").hidden = true;
+  photosSeance = photosSeance.filter(p => p.serie <= (state.curSeries || 0));   // contrôle v48 : une photo illisible n'avait rien ajouté
   $("badge").hidden = !state.sample && !state.curSeries; $("badge").textContent = `Série ${(state.curSeries||0)+1}`;
   fit(); setMode("add"); refresh();
   $("hint").innerHTML = `<b>Dernière photo retirée</b> : la série ${n} et ses impacts sont supprimés. La photo précédente est revenue.`;
@@ -504,7 +543,8 @@ stage.addEventListener("drop", e => { e.preventDefault(); loadFile(e.dataTransfe
  */
 function setImage(canvas, isSample, next){
   state.img = canvas; state.sample = isSample; state.undo = []; $("bUndo").disabled = true;
-  if (!next && !isSample) nouvelleSeance();   // v45 : le brouillon ne prolonge plus la séance enregistrée avant
+  if (!next && !isSample) nouvelleSeance();
+  if (!isSample) suitPhotos(next); else { photoEnCours = null; photosSeance = []; }   // v45 : le brouillon ne prolonge plus la séance enregistrée avant
   if (!next){ state.inkGrid = null; state.curSeries = 0; state.prevGrid = null; state.prevHoleGrid = null; state.prevDigits = null; state.prevRings = null; state.prevRingTh = 0; state.ringRef = null; state.prevPts = null; state.prevTex = null; state.prevLum = null; state.prevCol = null; state.carry = null; state.a1mm = null; state.holeHue = null; state.lastAlign = null; }
   $("badge").hidden = !isSample && !next;
   $("badge").textContent = isSample ? "Exemple · importe ta photo" : `Série ${state.curSeries+1}`;
@@ -692,4 +732,4 @@ $("fArme").addEventListener("input", () => { saveSettings(); markPreset(); });
 $("fCal").addEventListener("change", markPreset);
 /** @type {const} */ (["fMun","fPos"]).forEach(id => $(id).addEventListener("change", saveSettings));
 
-export { currentShots, surAvantPhoto, surRefresh, fit, lot, lotEnd, lotShow, makeSample, occupe, refresh, renderSeries, resize, setImage, stage, toScreen };
+export { currentShots, photosDeLaSeance, surAvantPhoto, surRefresh, fit, lot, lotEnd, lotShow, makeSample, occupe, refresh, renderSeries, resize, setImage, stage, toScreen };

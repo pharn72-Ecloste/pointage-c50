@@ -27,9 +27,10 @@ pas à pas, sans jargon, et propose toujours le chemin le plus simple.
 | Fichier | Rôle |
 |---|---|
 | `index.html` | HTML et CSS de l'application ; charge le JavaScript par `<script type="module" src="src/main.js">`. |
-| `src/*.js` | Depuis la v38, le JavaScript en modules natifs, sans compilation : `commun` (constantes, `$`, `state`, `ls`), `score` (points, statistiques), `calage`, `detection`, `series` (recalage entre photos, contrôle par la photo précédente), `interface` (dessin, saisie, import par lot), `donnees` (`esc`, `nettoieSeance`, testables sous Node), `historique` (tireurs, réglages, stockage, historique, export, import), `longue-vue`, `stand` (v44 : barre au pouce en bas de l'écran du téléphone, écran gardé allumé), `main` (démarrage, `window.__c50` pour les tests). Un module ne peut pas réaffecter la variable d'un autre : passer par une fonction (`setInk`, `setLvColLast`). |
-| `sw.js` | Service worker : cache pour le fonctionnement hors ligne. Depuis la v39, la page et ses modules forment une « coquille » mise à jour d'un seul bloc : à chaque ouverture en ligne, les 12 fichiers sont téléchargés (11 avant la v44) ; s'ils arrivent tous en moins de 3 s, ils remplacent la coquille, sinon la page et tous ses modules viennent de la précédente. **Tout nouveau module doit être ajouté à `MODULES`** (vérifié par `tests/unit/regles.test.js` et par le test hors ligne). |
+| `src/*.js` | Depuis la v38, le JavaScript en modules natifs, sans compilation : `commun` (constantes, `$`, `state`, `ls`), `score` (points, statistiques), `calage`, `detection`, `series` (recalage entre photos, contrôle par la photo précédente), `interface` (dessin, saisie, import par lot), `donnees` (`esc`, `nettoieSeance`, testables sous Node), `historique` (tireurs, réglages, stockage, historique, export, import), `longue-vue`, `stand` (v44 : barre au pouce en bas de l'écran du téléphone, écran gardé allumé), `partage` (v48 : « Partager cette séance »), `main` (démarrage, `window.__c50` pour les tests). Un module ne peut pas réaffecter la variable d'un autre : passer par une fonction (`setInk`, `setLvColLast`). |
+| `sw.js` | Service worker : cache pour le fonctionnement hors ligne. Depuis la v39, la page et ses modules forment une « coquille » mise à jour d'un seul bloc : à chaque ouverture en ligne, les 13 fichiers sont téléchargés (12 avant la v48, 11 avant la v44) ; s'ils arrivent tous en moins de 3 s, ils remplacent la coquille, sinon la page et tous ses modules viennent de la précédente. **Tout nouveau module doit être ajouté à `MODULES`** (vérifié par `tests/unit/regles.test.js` et par le test hors ligne). |
 | `manifest.webmanifest`, `icon-*.png`, `apple-touch-icon.png` | Installation comme appli (PWA). |
+| `outils/partage.cjs` | v48 : déballe un fichier « Partager cette séance » reçu d'un tireur en photos JPEG et en `verite-<date>.json`, à contrôler avant l'ajout au banc. |
 | `tests/detection.test.cjs` | Test de non-régression de la détection (`npm run banc`). Depuis la v38, l'appli est servie en http par `tests/serveur.cjs` : les modules ne se chargent pas en `file://`. |
 | `tests/unit/*.test.js` | Tests unitaires `node:test` (score et règle du cordon, calage et perspective, vérification des séances importées, règles du dépôt). |
 | `tests/integration.test.cjs` | Tests dans Chromium : démarrage, hors ligne complet, page d'erreur 503, fichier piégé, restauration à l'identique, mise à jour sur réseau lent (v39 : jamais la nouvelle page avec d'anciens modules). |
@@ -51,8 +52,8 @@ puis propose la fusion.
 
 À chaque livraison :
 
-1. Incrémente le numéro de version affiché sous le titre : cherche `· v47` dans `src/historique.js`.
-2. Incrémente le nom du cache dans `sw.js` (`pointage-c50-v47`). Un test vérifie que les deux numéros sont égaux.
+1. Incrémente le numéro de version affiché sous le titre : cherche `· v48` dans `src/historique.js`.
+2. Incrémente le nom du cache dans `sw.js` (`pointage-c50-v48`). Un test vérifie que les deux numéros sont égaux.
 3. Dis à l'utilisateur quel numéro il doit lire sur son téléphone pour confirmer la mise à jour.
 
 Les séances sont stockées dans le `localStorage` du téléphone (`c50_seances`, `c50_settings`,
@@ -330,6 +331,13 @@ réécrire la référence pour faire passer un test, c'est perdre le garde-fou.
   Non vérifié sur le téléphone : à confirmer par l'utilisateur.
   Vérifié dans Chromium à 360 px, Wake Lock simulé ; pas sur Samsung Internet (Wake Lock y existe depuis la version 14, selon
   caniuse et MDN).
+
+- Partager une séance (v48) : un seul fichier (photos recopiées sans métadonnées, 2600 px au plus, JPEG 0,9 ; coups corrigés ;
+  ni nom, arme, note ni autres séances), envoyé par le partage du téléphone en `.txt` (Chrome refuse `.zip` et `.json`) ou
+  téléchargé en `.json`. Les photos ne sont connues que pendant la séance : rien depuis l'historique ni après fermeture de la page.
+  Relues par l'appli, les photos recopiées donnent les mêmes impacts à 0,6 mm près (11/12). Partage de fichier non vérifié sur
+  Samsung Internet ni sur d'autres téléphones. Une séance reçue se contrôle sur les photos avant d'entrer au banc, et les photos
+  d'un camarade n'entrent dans le dépôt public qu'avec son accord.
 
 ## À ne jamais faire
 

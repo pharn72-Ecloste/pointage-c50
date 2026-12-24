@@ -140,12 +140,15 @@ async function initStore(){
     const lu = seancesLues(ls.lire("c50_seances"));   // v42 : séances vérifiées ; un texte cassé est gardé, pas écrasé
     illisibles = lu.abimees;
     store = {kind:"local", sessions: lu.seances};
-    syncBase = window.claude ? "Historique local (cet appareil)" : "Données enregistrées sur cet appareil · v47";
+    syncBase = window.claude ? "Historique local (cet appareil)" : LIGNE_LOCALE;
     setSync("local", syncBase);
     renderHistory();
   }
   await reprendBrouillon();
 }
+const LIGNE_LOCALE = "Données enregistrées sur cet appareil · v48";
+/** Numéro de version affiché sous le titre (v48 : écrit aussi dans un fichier partagé). */
+const versionAppli = () => (LIGNE_LOCALE.match(/v\d+/) || [""])[0];
 // v36 : écrit l'historique ; si le navigateur refuse (stockage plein, désactivé, nettoyé), le dit au lieu de répondre « enregistré ».
 // L'avertissement garde le numéro de version de la ligne d'état.
 function persistSessions(){
@@ -677,4 +680,4 @@ $("bImpOk").onclick = async () => {
   msg.className = "msg ok"; msg.textContent = `${added} séance${added>1?"s":""} de ${t.nom} ajoutée${added>1?"s":""}${skipped?` (${skipped} déjà présente${skipped>1?"s":""}, ignorée${skipped>1?"s":""})`:""}. Tes séances ne sont pas modifiées.${ecrit ? "" : " ⚠ Stockage refusé : non gardé après fermeture."}`;
 };
 
-export { apresEnregistrer, armeCourante, nouvelleSeance, armeLabel, curTireur, initStore, loadSettings, markPreset, renderHistory, saveSettings, saveTireurs, tireurs, today };
+export { apresEnregistrer, armeCourante, seanceCourante, versionAppli, nouvelleSeance, armeLabel, curTireur, initStore, loadSettings, markPreset, renderHistory, saveSettings, saveTireurs, tireurs, today };

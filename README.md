@@ -9,3 +9,8 @@ sur l'appareil.
 - Fonctionnement et règles de travail : [`CLAUDE.md`](CLAUDE.md)
 - Historique du projet et mesures de terrain : [`docs/PASSATION.md`](docs/PASSATION.md)
 - Vérifier la détection : `npm install`, `npx playwright install chromium`, puis `npm test`
+
+## Droits
+
+© 2026 Pascal, tous droits réservés. Le dépôt est public pour être consulté ; il ne donne aucun droit de
+reproduire, distribuer ou adapter le code. Voir [LICENSE](LICENSE).

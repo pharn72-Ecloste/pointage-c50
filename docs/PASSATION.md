@@ -724,6 +724,43 @@ Retour de l'utilisateur en v46 sur le S21 : « la mise en page est en dessous de
   le forum développeurs de Samsung). Samsung dit que le mode « adaptatif » respecte la balise `color-scheme` ; des développeurs disent
   que non sur certaines versions. Balise ajoutée ; sinon, réglage du navigateur (Paramètres > Mode sombre / « thème sombre du site »).
 
+## v48 (24/12/2026) : partager une séance
+
+Demande de l'utilisateur (24/12) : prêter le lien de l'appli à deux ou trois camarades et récupérer leurs photos avec les coups
+corrigés, pour grossir le banc d'essai (et peut-être, plus tard, entraîner un tri vrais/faux trous). Avant la v48, une séance
+partait sans photo : la sauvegarde `.json` ne garde que les coups, et contient tout l'historique avec le nom du tireur et ses notes.
+
+- Cadre « Partager cette séance » sous « Enregistrer la séance », visible dès qu'une vraie photo et un impact sont dans l'onglet
+  Analyse. `src/partage.js` ; la liste des photos de la séance est tenue par `src/interface.js` (`notePhoto`, `photosDeLaSeance`) :
+  remise à zéro à chaque première photo, une entrée par « Photo série suivante » ou par photo d'un lot, retirée par « Annuler la
+  dernière photo ». Seule une référence au fichier est gardée : rien après la fermeture de la page, donc rien depuis l'historique.
+- Contenu (`documentPartage`, `src/donnees.js`, testé sous Node) : date, calibre, distance, munition, position, séries, coups
+  (`shots` comme une séance), et par photo sa série, ses coups annoncés, sa taille et l'image en base64. Ni nom, ni arme, ni note,
+  ni clic, ni vitesses, ni identifiant, ni nom de fichier. Champs choisis un par un : un champ ajouté plus tard ne part pas seul.
+- Photos relues et redessinées dans un canvas (2600 px au plus, la taille analysée par l'appli), JPEG qualité 0,9 : EXIF et GPS
+  ne passent pas (test d'intégration avec un bloc EXIF ajouté). Pas de recadrage de l'oculaire : l'appli le refait à la relecture.
+- Deux temps : « Préparer le fichier » puis « Envoyer… » (partage du téléphone) ou « Enregistrer le fichier » (téléchargement
+  `.json`). Le partage exige un toucher récent, que la préparation de nombreuses photos ferait expirer. Chrome ne partage ni `.zip`
+  ni `.json` (liste `kPermitted` de `chrome/browser/webshare/share_service_impl.cc`) : le fichier part en `.txt`, contenu JSON. Un
+  seul fichier plutôt que des JPEG séparés : WhatsApp et d'autres messageries recompressent les images envoyées comme photos.
+- Aller-retour mesuré (Chromium, 11/12, lot 5 + 4 + 11) : 2,3 Mo pour 3 photos, préparé en 0,3 s sur ordinateur ; les photos
+  déballées puis relues par l'appli donnent les mêmes 19 impacts dans les mêmes séries, à 0,6 mm au plus (0,2 mm en général) :
+  la détection bouge un peu avec la recompression JPEG, la vérité (positions corrigées par le tireur, en mm) n'en dépend pas.
+- `node outils/partage.cjs <fichier reçu> <dossier>` déballe un fichier reçu en JPEG et en `verite-<date>.json` au format du banc,
+  à contrôler sur les photos avant tout ajout.
+- Non vérifié sur un téléphone : `navigator.canShare` avec un fichier (Samsung Internet, autres marques). Si le téléphone ne
+  partage pas de fichier, seul « Enregistrer le fichier » est proposé.
+- Contrôle avant fusion (24/12), 4 défauts reproduits et corrigés, chacun avec un test qui échoue sur la première version :
+  l'outil de déballage écrivait hors du dossier prévu avec une date piégée et plantait sur un fichier abîmé (tout est vérifié
+  avant d'écrire) ; « Coups » corrigé après la photo restait figé (les coups sont relus au partage : champ « Coups » pour la
+  dernière photo, coups du lot en revue, valeur d'avant la photo suivante pour les précédentes) ; photo illisible puis « Annuler
+  la dernière photo » retirait une vraie photo (la liste suit maintenant les séries restaurées) ; après un calage Longue-Vue, les
+  photos de la séance précédente partaient (setImage tient la liste : une image sans fichier ouvre une séance sans photo).
+- Mention « © 2026 Pascal, tous droits réservés » (demande du 24/12) : `LICENSE`, `README.md`, bas de l'onglet Historique. Le
+  dépôt reste public, sans licence accordée.
+- Joint à cette version : `margesEcran` compare désormais les proportions de la fenêtre et de l'écran (le S21 donne une fenêtre
+  de 411 × 914 pour un écran de 360 × 800) ; un onglet de 800 px de haut ne prend plus la marge de secours. Test à 411 px ajouté.
+
 ## Pistes d'évolution
 
 L'utilisateur a dit avoir des idées d'évolution sans les avoir encore détaillées : demande-les lui avant de

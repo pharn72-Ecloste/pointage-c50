@@ -470,9 +470,9 @@ test("v45 : en revue d'une série ancienne d'un lot, la barre ne prend pas de ph
 });
 
 test("v48 : marge de secours seulement si la page occupe tout l'écran (S21 : 360 × 800), jamais en plus des barres réservées", async () => {
-  /** @param {number} h */
-  const essai = async h => {
-    const contexte = await navigateur.newContext({ viewport: { width: 360, height: h }, screen: { width: 360, height: 800 }, isMobile: true, hasTouch: true });
+  /** @param {number} h @param {number} [l] largeur de la fenêtre (le S21 donne 411 pour un écran annoncé de 360) */
+  const essai = async (h, l = 360) => {
+    const contexte = await navigateur.newContext({ viewport: { width: l, height: h }, screen: { width: 360, height: 800 }, isMobile: true, hasTouch: true });
     const page = await contexte.newPage();
     await page.goto(serveur.url);
     await page.waitForFunction(() => /v\d+/.test(document.getElementById("syncTxt")?.textContent || ""));
@@ -494,6 +494,12 @@ test("v48 : marge de secours seulement si la page occupe tout l'écran (S21 : 36
   assert.equal(reserve.haut, "0px");
   assert.equal(reserve.barre, "8px");
   assert.match(reserve.diag, /marge de secours non/);
+  // v48 : échelles différentes, comme le S21 en vrai (diagnostic du 23/12 : fenêtre 411 × 914, écran 360 × 800)
+  const s21 = await essai(914, 411);
+  assert.equal(s21.haut, "28px");
+  const onglet = await essai(800, 411);   // onglet avec ses barres : 800 px de haut sur 914 possibles, pas de marge
+  assert.equal(onglet.haut, "0px");
+  assert.match(onglet.diag, /marge de secours non/);
 });
 
 test("mise à jour sur réseau lent : jamais la nouvelle page avec d'anciens modules (v39)", async () => {
@@ -541,4 +547,107 @@ test("mise à jour sur réseau lent : jamais la nouvelle page avec d'anciens mod
     await contexte.close();
     await srv.fermer();
   }
+});
+
+// ---------- v48 : « Partager cette séance » ----------
+/** Photo du 20/11 avec un bloc EXIF ajouté (texte « GPS-SECRET ») : il ne doit pas sortir. @param {number} i */
+function photoAvecExif(i) {
+  const jpg = fs.readFileSync(photo20(i));
+  const charge = Buffer.concat([Buffer.from("Exif\0\0MM\0*\0\0\0\x08\0\0\0\0\0\0", "latin1"), Buffer.from("GPS-SECRET 45.76N 4.83E")]);
+  const app1 = Buffer.concat([Buffer.from([0xff, 0xe1, (charge.length + 2) >> 8, (charge.length + 2) & 255]), charge]);
+  const f = path.join(TMP, `exif-${i}.jpg`);
+  fs.writeFileSync(f, Buffer.concat([jpg.subarray(0, 2), app1, jpg.subarray(2)]));
+  return f;
+}
+/** Prépare le fichier puis l'enregistre ; rend son contenu. @param {import("playwright").Page} page */
+async function fichierPartage(page) {
+  await page.click("#bShare");
+  await page.waitForFunction(() => document.getElementById("shareReady")?.hidden === false, null, { timeout: 60000 });
+  const [dl] = await Promise.all([page.waitForEvent("download"), page.click("#bShareDl")]);
+  const f = await dl.path();
+  return { nom: dl.suggestedFilename(), doc: JSON.parse(fs.readFileSync(f, "utf8")) };
+}
+
+test("v48 : partager une séance photo par photo : photos sans métadonnées, coups corrigés, ni nom ni note", async () => {
+  const { contexte, page, erreurs } = await telephone(() => {
+    if (!localStorage.getItem("c50_tireurs")) localStorage.setItem("c50_tireurs", JSON.stringify([{ nom: "Théo", armes: [] }, { nom: "Paul Martin", armes: [] }]));
+  });
+  assert.equal(await page.isHidden("#shareCard"), true);   // exemple au démarrage : rien à partager
+  assert.ok(fs.readFileSync(photoAvecExif(1)).includes("GPS-SECRET"));
+  await page.selectOption("#fTireur", { label: "Paul Martin" });
+  await page.fill("#fArme", "Glock de Paul"); await page.fill("#fNote", "stand de Lyon");
+  await page.fill("#fShots", "5"); await page.locator("#fShots").blur();
+  await page.setInputFiles("#fileCam", photoAvecExif(1)); await serieVue(page, 0);
+  assert.equal(await page.isHidden("#shareCard"), false);   // dès la première photo, sans autre changement
+  await page.setInputFiles("#fileNext", photoAvecExif(2)); await serieVue(page, 1);
+  await page.setInputFiles("#fileNext", photoAvecExif(3)); await serieVue(page, 2);
+  await page.click("#bPrevPhoto");   // « Annuler la dernière photo » : la photo 3 ne part pas
+  await page.waitForFunction(() => /** @type {{ curSeries: number } | undefined} */ (window.__c50?.state)?.curSeries === 1);
+  assert.equal(await page.isHidden("#bPrevPhoto"), true);   // un seul niveau : le bouton disparaît après usage
+  assert.equal(await page.isDisabled("#bUndo"), true);
+  assert.equal(await page.isHidden("#shareCard"), false);
+  const { nom, doc } = await fichierPartage(page);
+  assert.match(nom, /^pointage-c50-partage-\d{4}-\d{2}-\d{2}\.json$/);
+  assert.equal(doc.type, "partage"); assert.equal(doc.version, VERSION);
+  assert.deepEqual(doc.photos.map((/** @type {{ serie: number, coups: number }} */ p) => [p.serie, p.coups]), [[0, 5], [1, 5]]);
+  const enCours = await page.evaluate(() => /** @type {{ currentShots: () => { x: number, y: number }[] }} */ (/** @type {unknown} */ (window.__c50)).currentShots().length);
+  assert.equal(doc.shots.length, enCours); assert.equal(doc.series, 2);
+  const texteDoc = JSON.stringify({ ...doc, photos: doc.photos.map((/** @type {{ jpeg: string }} */ p) => ({ ...p, jpeg: "" })) });   // hors images
+  assert.doesNotMatch(texteDoc, /Paul|Lyon|Glock|Théo/);
+  for (const p of doc.photos) {
+    const b = Buffer.from(p.jpeg, "base64");
+    assert.equal(b[0], 0xff); assert.equal(b[1], 0xd8);
+    assert.ok(!b.includes("GPS-SECRET") && !b.includes("Exif"), "métadonnées recopiées");
+    assert.ok(Math.max(p.largeur, p.hauteur) <= 2600);
+  }
+  // la séance change (une série de plus) : le fichier préparé n'est plus proposé
+  await page.setInputFiles("#fileNext", photo20(3)); await serieVue(page, 2);
+  assert.equal(await page.isHidden("#shareReady"), true);
+  assert.match(await page.textContent("#shareMsg") || "", /prépare de nouveau/);
+  assert.deepEqual(erreurs, []);
+  await contexte.close();
+});
+
+test("v48 : partager une séance importée par lot : une photo par série, depuis la revue d'une série ancienne", async () => {
+  const { contexte, page, erreurs } = await telephone();
+  await page.fill("#fShots", "5"); await page.locator("#fShots").blur();
+  await page.setInputFiles("#fileLot", [1, 2, 3].map(photo20));
+  await page.click("#lotGo");
+  await page.waitForFunction(() => document.getElementById("lotBox")?.hidden === true, null, { timeout: 120000 });
+  await page.click("#lotPrev");
+  await page.waitForFunction(() => /Série 2/.test(document.getElementById("lotLbl")?.textContent || ""));
+  const { doc } = await fichierPartage(page);
+  assert.deepEqual(doc.photos.map((/** @type {{ serie: number }} */ p) => p.serie), [0, 1, 2]);
+  assert.deepEqual(doc.coupsParPhoto, [5, 5, 5]);
+  assert.equal(doc.series, 3);
+  assert.deepEqual([0, 1, 2].map(k => doc.shots.filter((/** @type {number[]} */ c) => c[2] === k).length).every(n => n >= 4), true);
+  assert.deepEqual(erreurs, []);
+  await contexte.close();
+});
+
+test("v48 (contrôle) : coups corrigés après la photo, photo illisible annulée, calage sans photo", async () => {
+  const { contexte, page, erreurs } = await telephone();
+  /** @param {import("playwright").Page} p @returns {Promise<number[][]>} */
+  const coups = async p => (await fichierPartage(p)).doc.photos.map((/** @type {{ serie: number, coups: number }} */ x) => [x.serie, x.coups]);
+  await page.fill("#fShots", "5"); await page.locator("#fShots").blur();
+  await page.setInputFiles("#fileCam", photo20(1)); await serieVue(page, 0);
+  await page.fill("#fShots", "4"); await page.locator("#fShots").dispatchEvent("change"); await page.locator("#fShots").blur();
+  assert.deepEqual(await coups(page), [[0, 4]]);   // « Coups » corrigé après la photo : 4, pas 5
+  await page.fill("#fShots", "5"); await page.locator("#fShots").blur();
+  await page.setInputFiles("#fileNext", photo20(2)); await serieVue(page, 1);
+  await page.fill("#fShots", "6"); await page.locator("#fShots").blur();
+  assert.deepEqual(await coups(page), [[0, 5], [1, 6]]);   // la photo 1 garde la valeur qu'elle avait quand la 2 est arrivée
+  // photo illisible en série 3, puis « Annuler la dernière photo » : les deux vraies photos restent
+  const faux = path.join(TMP, "illisible.jpg"); fs.writeFileSync(faux, Buffer.from("pas une image"));
+  await page.setInputFiles("#fileNext", faux);
+  await page.waitForFunction(() => /Photo non chargée/.test(document.getElementById("hint")?.textContent || ""));
+  await page.click("#bPrevPhoto");
+  await page.waitForFunction(() => /** @type {{ curSeries: number } | undefined} */ (window.__c50?.state)?.curSeries === 1);
+  assert.deepEqual((await coups(page)).map((/** @type {number[]} */ x) => x[0]), [0, 1]);
+  // image sans fichier (calage Longue-Vue) : nouvelle séance sans photo, rien à partager
+  await page.evaluate(() => { const c = /** @type {{ setImage: (c: HTMLCanvasElement, s: boolean) => void, makeSample: () => HTMLCanvasElement }} */ (/** @type {unknown} */ (window.__c50)); c.setImage(c.makeSample(), false); });
+  await page.waitForTimeout(300);
+  assert.equal(await page.isHidden("#shareCard"), true);
+  assert.deepEqual(erreurs, []);
+  await contexte.close();
 });

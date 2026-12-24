@@ -23,6 +23,9 @@ interface ElementsC50 {
   "bPrevPhoto": HTMLElementTagNameMap["button"];
   "brouillonBox": HTMLElementTagNameMap["div"];
   "bSave": HTMLElementTagNameMap["button"];
+  "bShare": HTMLElementTagNameMap["button"];
+  "bShareDl": HTMLElementTagNameMap["button"];
+  "bShareGo": HTMLElementTagNameMap["button"];
   "bTirNo": HTMLElementTagNameMap["button"];
   "bTirOk": HTMLElementTagNameMap["button"];
   "bTirRen": HTMLElementTagNameMap["button"];
@@ -117,6 +120,10 @@ interface ElementsC50 {
   "serBody": HTMLElementTagNameMap["tbody"];
   "serCard": HTMLElementTagNameMap["div"];
   "serMsg": HTMLElementTagNameMap["div"];
+  "shareCard": HTMLElementTagNameMap["div"];
+  "shareInfo": HTMLElementTagNameMap["div"];
+  "shareMsg": HTMLElementTagNameMap["div"];
+  "shareReady": HTMLElementTagNameMap["div"];
   "shotBody": HTMLElementTagNameMap["tbody"];
   "sOf": HTMLElementTagNameMap["div"];
   "sRange": HTMLElementTagNameMap["div"];

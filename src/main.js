@@ -8,6 +8,7 @@ import { changeArea, colorDiff, colorRaster, diffMap, texGrad, texPoints, texShi
 import { currentShots, fit, makeSample, resize, setImage, stage, toScreen } from "./interface.js";
 import { initStore, loadSettings, renderHistory, today } from "./historique.js";
 import { ecranVerrouille } from "./stand.js";
+import "./partage.js";   // v48 : « Partager cette séance »
 import { lvCadrageHtml, lvCrop, lvFindOculaire, lvFrame, lvGray4, lvQualite, lvSetRef, lvShift, lvSon, lvSonEstCoup, lvSonNiveau, lvStack, lvStackN } from "./longue-vue.js";
 
 loadSettings();
