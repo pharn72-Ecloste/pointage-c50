@@ -159,4 +159,18 @@ function documentPartage(s, photos, version){
     shots: s.shots.map(c => /** @type {CoupSauve} */ (c.slice())), photos};
 }
 
-export { MAX_SERIES, documentPartage, armeLue, clicLu, esc, nettoieSeance, reglagesLus, seancesLues, tireursLus };
+/**
+ * v49 : séries dont le nombre de coups annoncés est vide ou différent des trous placés, avant un partage (essai du 24/12 :
+ * « Coups » vide et un trou oublié, 9 placés pour 10 tirés). Une série photographiée plusieurs fois compte sa dernière photo.
+ * @param {{serie: number, coups: number}[]} photos @param {CoupSauve[]} shots
+ * @returns {{serie: number, coups: number, places: number}[]} triées par série
+ */
+function ecartsCoups(photos, shots){
+  /** @type {Map<number, number>} */ const annonces = new Map();
+  for (const p of photos) annonces.set(p.serie, p.coups);
+  return [...annonces].sort((a, b) => a[0] - b[0])
+    .map(([serie, coups]) => ({serie, coups, places: shots.filter(c => c[2] === serie).length}))
+    .filter(e => e.coups !== e.places);
+}
+
+export { MAX_SERIES, documentPartage, ecartsCoups, armeLue, clicLu, esc, nettoieSeance, reglagesLus, seancesLues, tireursLus };

@@ -52,8 +52,8 @@ puis propose la fusion.
 
 À chaque livraison :
 
-1. Incrémente le numéro de version affiché sous le titre : cherche `· v48` dans `src/historique.js`.
-2. Incrémente le nom du cache dans `sw.js` (`pointage-c50-v48`). Un test vérifie que les deux numéros sont égaux.
+1. Incrémente le numéro de version affiché sous le titre : cherche `· v49` dans `src/historique.js`.
+2. Incrémente le nom du cache dans `sw.js` (`pointage-c50-v49`). Un test vérifie que les deux numéros sont égaux.
 3. Dis à l'utilisateur quel numéro il doit lire sur son téléphone pour confirmer la mise à jour.
 
 Les séances sont stockées dans le `localStorage` du téléphone (`c50_seances`, `c50_settings`,
@@ -338,6 +338,8 @@ réécrire la référence pour faire passer un test, c'est perdre le garde-fou.
   Relues par l'appli, les photos recopiées donnent les mêmes impacts à 0,6 mm près (11/12). Partage de fichier non vérifié sur
   Samsung Internet ni sur d'autres téléphones. Une séance reçue se contrôle sur les photos avant d'entrer au banc, et les photos
   d'un camarade n'entrent dans le dépôt public qu'avec son accord.
+  v49 : avant de préparer le fichier, un écart entre « Coups » et les trous placés d'une série (ou « Coups » vide) est signalé
+  série par série ; « Préparer quand même » passe outre.
 
 ## À ne jamais faire
 

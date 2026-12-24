@@ -146,7 +146,7 @@ async function initStore(){
   }
   await reprendBrouillon();
 }
-const LIGNE_LOCALE = "Données enregistrées sur cet appareil · v48";
+const LIGNE_LOCALE = "Données enregistrées sur cet appareil · v49";
 /** Numéro de version affiché sous le titre (v48 : écrit aussi dans un fichier partagé). */
 const versionAppli = () => (LIGNE_LOCALE.match(/v\d+/) || [""])[0];
 // v36 : écrit l'historique ; si le navigateur refuse (stockage plein, désactivé, nettoyé), le dit au lieu de répondre « enregistré ».

@@ -562,7 +562,11 @@ function photoAvecExif(i) {
 /** Prépare le fichier puis l'enregistre ; rend son contenu. @param {import("playwright").Page} page */
 async function fichierPartage(page) {
   await page.click("#bShare");
-  await page.waitForFunction(() => document.getElementById("shareReady")?.hidden === false, null, { timeout: 60000 });
+  await page.waitForFunction(() => document.getElementById("shareReady")?.hidden === false || document.getElementById("shareWarn")?.hidden === false, null, { timeout: 60000 });
+  if (await page.isVisible("#shareWarn")) {   // v49 : coups différents des trous placés, on passe outre (testé à part)
+    await page.click("#bShareForce");
+    await page.waitForFunction(() => document.getElementById("shareReady")?.hidden === false, null, { timeout: 60000 });
+  }
   const [dl] = await Promise.all([page.waitForEvent("download"), page.click("#bShareDl")]);
   const f = await dl.path();
   return { nom: dl.suggestedFilename(), doc: JSON.parse(fs.readFileSync(f, "utf8")) };
@@ -648,6 +652,38 @@ test("v48 (contrôle) : coups corrigés après la photo, photo illisible annulé
   await page.evaluate(() => { const c = /** @type {{ setImage: (c: HTMLCanvasElement, s: boolean) => void, makeSample: () => HTMLCanvasElement }} */ (/** @type {unknown} */ (window.__c50)); c.setImage(c.makeSample(), false); });
   await page.waitForTimeout(300);
   assert.equal(await page.isHidden("#shareCard"), true);
+  assert.deepEqual(erreurs, []);
+  await contexte.close();
+});
+
+test("v49 : avant de partager, l'appli prévient si « Coups » est vide ou différent des trous placés, sans bloquer", async () => {
+  const { contexte, page, erreurs } = await telephone();
+  /** @returns {Promise<string>} */
+  const avertit = async () => {
+    await page.click("#bShare");
+    await page.waitForFunction(() => document.getElementById("shareReady")?.hidden === false || document.getElementById("shareWarn")?.hidden === false, null, { timeout: 60000 });
+    return (await page.isVisible("#shareWarn")) ? (await page.textContent("#shareWarnTxt") || "") : "";
+  };
+  // essai de Théo du 24/12 : « Coups » laissé vide
+  await page.fill("#fShots", ""); await page.locator("#fShots").blur();
+  await page.setInputFiles("#fileCam", photo20(1));
+  await page.waitForFunction(() => { const e = /** @type {{ sample: boolean, holes: unknown[] } | undefined} */ (window.__c50?.state); return !!e && !e.sample && e.holes.length > 0; }, null, { timeout: PRET_MS });
+  await page.waitForTimeout(500);
+  const n = await page.evaluate(() => /** @type {{ currentShots: () => unknown[] }} */ (/** @type {unknown} */ (window.__c50)).currentShots().length);
+  assert.match(await avertit(), new RegExp(`Série 1 : ${n} trous placés, mais « Coups » est vide`));
+  assert.equal(await page.isHidden("#shareReady"), true);   // rien de préparé tant qu'on n'a pas choisi
+  // 5 coups annoncés (la détection en retrouve 5), puis un trou retiré : comme le trou oublié de l'essai
+  await page.fill("#fShots", "5"); await page.locator("#fShots").dispatchEvent("change"); await page.locator("#fShots").blur();
+  await page.evaluate(() => { /** @type {{ holes: unknown[] }} */ (window.__c50?.state).holes.pop(); });
+  assert.match(await avertit(), /Série 1 : 4 trous placés pour 5 coups. Un trou oublié/);
+  // un coup vraiment hors de la cible : « Préparer quand même » donne le fichier, avec les coups annoncés
+  await page.click("#bShareForce");
+  await page.waitForFunction(() => document.getElementById("shareReady")?.hidden === false, null, { timeout: 60000 });
+  assert.equal(await page.isHidden("#shareWarn"), true);
+  await page.fill("#fShots", "4"); await page.locator("#fShots").blur();
+  await page.evaluate(() => { const e = /** @type {{ holes: unknown[] }} */ (window.__c50?.state); e.holes = e.holes.slice(0, 4); });
+  assert.equal(await avertit(), "");   // nombres justes : pas d'avertissement, fichier prêt
+  assert.equal(await page.isVisible("#shareReady"), true);
   assert.deepEqual(erreurs, []);
   await contexte.close();
 });

@@ -13,7 +13,7 @@
 // partage (liste des extensions permises de Chromium, share_service_impl.cc) : le fichier part en .txt, son contenu est du
 // JSON. « Enregistrer le fichier » le télécharge en .json, pour un téléphone ou un ordinateur sans partage.
 import { $, $type, avecDelai, ctx2d, msgErreur, state } from "./commun.js";
-import { documentPartage } from "./donnees.js";
+import { documentPartage, ecartsCoups } from "./donnees.js";
 import { lot, lotShow, occupe, photosDeLaSeance, surRefresh } from "./interface.js";
 import { seanceCourante, versionAppli } from "./historique.js";
 
@@ -56,16 +56,33 @@ function dit(texte, genre = ""){ const m = $("shareMsg"); m.className = "msg" + 
 function majCadre(){
   const avec = !state.sample && photosDeLaSeance().length > 0 && !!seanceCourante();
   $("shareCard").hidden = !avec;
+  if (!avec) $("shareWarn").hidden = true;
   if (pret && (!avec || empreinte() !== pret.sig)){ pret = null; $("shareReady").hidden = true; if (!enCours) dit("Séance modifiée : prépare de nouveau le fichier."); }
 }
 
-async function prepare(){
+/** @param {{serie: number, coups: number, places: number}} e */
+function ligneEcart(e){
+  const t = `${e.places} trou${e.places > 1 ? "s" : ""} placé${e.places > 1 ? "s" : ""}`;
+  return `<li><b>Série ${e.serie + 1}</b> : ${e.coups === 0 ? `${t}, mais « Coups » est vide.`
+    : e.places < e.coups ? `${t} pour ${e.coups} coups. Un trou oublié ?` : `${t} pour ${e.coups} coups. Un faux trou ?`}</li>`;
+}
+
+/** v49 : « Préparer quand même » passe outre l'avertissement sur les coups (coup hors de la cible, balle dans un trou). */
+async function prepare(forcer = false){
   if (enCours || occupe()) return;
-  enCours = true; pret = null; $("shareReady").hidden = true; $type("bShare", HTMLButtonElement).disabled = true;
+  enCours = true; pret = null; $("shareReady").hidden = true; $("shareWarn").hidden = true; $type("bShare", HTMLButtonElement).disabled = true;
   try {
     if (lot && lot.k !== lot.items.length - 1) await lotShow(lot.items.length - 1);   // revue d'un lot : tous les impacts
     const s = seanceCourante(), liste = photosDeLaSeance();
     if (!s || !liste.length){ dit("Aucune photo ou aucun impact dans cette séance.", "err"); return; }
+    // v49 : le fichier sert de vérité au banc d'essai. Un trou oublié ou un nombre de coups vide y deviendrait une erreur de
+    // l'appli : on prévient, série par série, sans interdire (un coup peut manquer pour de vrai).
+    const ecarts = ecartsCoups(liste, s.shots);
+    if (ecarts.length && !forcer){
+      $("shareWarnTxt").innerHTML = `<b>Vérifie avant d'envoyer.</b> Le nombre de coups ne correspond pas aux trous placés :<ul>${ecarts.map(ligneEcart).join("")}</ul>`
+        + `Place le trou oublié ou corrige « Coups » sur la photo de cette série, puis prépare de nouveau. Si un coup est vraiment hors de la cible ou passé dans un trou, touche « Préparer quand même ».`;
+      $("shareWarn").hidden = false; dit(""); return;
+    }
     const sig = empreinte();
     /** @type {PhotoPartagee[]} */ const photos = [];
     for (let i = 0; i < liste.length; i++){
@@ -105,7 +122,8 @@ function telecharge(){
   dit(`Fichier « ${pret.nom}.json » enregistré dans les téléchargements : joins-le à un message ou à un e-mail.`, "ok");
 }
 
-$("bShare").onclick = prepare;
+$("bShare").onclick = () => prepare();
+$("bShareForce").onclick = () => prepare(true);
 $("bShareGo").onclick = envoie;
 $("bShareDl").onclick = telecharge;
 surRefresh(majCadre);

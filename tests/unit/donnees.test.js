@@ -61,3 +61,12 @@ test("v48 : le fichier partagé ne garde rien qui désigne le tireur", async () 
   assert.deepEqual(d.coupsParPhoto, [1, 1]);
   assert.doesNotMatch(JSON.stringify(d), /Paul|Lyon|Glock|1798000000000/);
 });
+
+test("v49 : ecartsCoups signale « Coups » vide, trou oublié et faux trou, série par série", async () => {
+  const { ecartsCoups } = await import("../../src/donnees.js");
+  /** @type {CoupSauve[]} */ const shots = [[0, 0, 0], [1, 1, 0], [2, 2, 1], [3, 3, 1], [4, 4, 1], [5, 5, 2]];
+  assert.deepEqual(ecartsCoups([{ serie: 0, coups: 2 }, { serie: 1, coups: 3 }, { serie: 2, coups: 1 }], shots), []);
+  assert.deepEqual(ecartsCoups([{ serie: 0, coups: 0 }, { serie: 1, coups: 4 }, { serie: 2, coups: 0 }, { serie: 2, coups: 1 }], shots),
+    [{ serie: 0, coups: 0, places: 2 }, { serie: 1, coups: 4, places: 3 }]);   // série 3 photographiée deux fois : la dernière compte
+  assert.deepEqual(ecartsCoups([{ serie: 1, coups: 2 }], shots), [{ serie: 1, coups: 2, places: 3 }]);
+});
