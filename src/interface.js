@@ -310,10 +310,11 @@ function decodeImage(file){
 // et rien n'est gardé après la fermeture de la page.
 /** @typedef {{file: File, serie: number, coups: number}} PhotoSeance */
 /** @type {PhotoSeance[]} */ let photosSeance = [];
-/** @param {File} file @param {boolean} premiere première photo d'une nouvelle séance */
+/** Appelée juste avant setImage, pour que le cadre de partage la compte dès le premier affichage. La série suivante est déjà
+ * ouverte (prepareNextSeries). @param {File} file @param {boolean} premiere première photo d'une nouvelle séance */
 function notePhoto(file, premiere){
   if (premiere) photosSeance = [];
-  photosSeance.push({file, serie: state.curSeries || 0, coups: nbCoups()});
+  photosSeance.push({file, serie: premiere ? 0 : state.curSeries || 0, coups: nbCoups()});
 }
 /** @returns {PhotoSeance[]} */
 const photosDeLaSeance = () => photosSeance.slice();
@@ -326,7 +327,7 @@ function loadFile(file, next){
   if (!file || occupe()) return;
   lastFileSig = fileSig(file);
   if (!next) lotEnd();
-  decodeFile(file).then(c => { for (const f of avantPhoto) f(); setImage(c, false, next); notePhoto(file, !next); }, e => { $("hint").innerHTML = `<b>Photo non chargée.</b> ${esc(msgErreur(e))}`; });
+  decodeFile(file).then(c => { for (const f of avantPhoto) f(); notePhoto(file, !next); setImage(c, false, next); }, e => { $("hint").innerHTML = `<b>Photo non chargée.</b> ${esc(msgErreur(e))}`; });
 }
 
 // ---------- import d'une séance par lot (v29) ----------
@@ -406,7 +407,7 @@ $("lotGo").onclick = async () => {
       $("fShots").value = String(its[i].coups);
       const c = await decodeFile(its[i].file);
       if (i && !prepareNextSeries()){ $("lotProg").textContent = `Arrêt à la photo ${i+1} : la photo précédente n'est pas calée. Recale-la puis recommence.`; its.length = i; break; }
-      setImage(c, false, i > 0); notePhoto(its[i].file, i === 0);
+      notePhoto(its[i].file, i === 0); setImage(c, false, i > 0);
       its[i].cal = calCopy(); its[i].doute = !getCal() || !!state.calSuspect;
       its[i].ring = state.ringRef && state.ringRef.img === state.img ? state.ringRef : null;   // anneaux bruts de cette photo
       its[i].found = state.holes.filter(h => (h.s||0) === state.curSeries && !h.est).length;   // estimés exclus : à vérifier

@@ -578,6 +578,7 @@ test("v48 : partager une séance photo par photo : photos sans métadonnées, co
   await page.fill("#fArme", "Glock de Paul"); await page.fill("#fNote", "stand de Lyon");
   await page.fill("#fShots", "5"); await page.locator("#fShots").blur();
   await page.setInputFiles("#fileCam", photoAvecExif(1)); await serieVue(page, 0);
+  assert.equal(await page.isHidden("#shareCard"), false);   // dès la première photo, sans autre changement
   await page.setInputFiles("#fileNext", photoAvecExif(2)); await serieVue(page, 1);
   await page.setInputFiles("#fileNext", photoAvecExif(3)); await serieVue(page, 2);
   await page.click("#bPrevPhoto");   // « Annuler la dernière photo » : la photo 3 ne part pas
