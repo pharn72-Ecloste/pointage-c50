@@ -771,6 +771,10 @@ avec un coup en moins dans la vérité. Choix de l'utilisateur (carte du 24/12) 
   reprise) aux trous placés (`ecartsCoups`, `src/donnees.js`, testé sous Node). En cas d'écart, un cadre dit quelle série et
   pourquoi (« Coups » vide, trou oublié, faux trou) et rien n'est préparé. « Préparer quand même » passe outre : un coup hors de
   la cible ou passé dans un trou existant reste possible. Le cadre disparaît dès que les nombres concordent.
+- Contrôle avant fusion : l'alerte restait affichée après une correction (elle disparaît maintenant dès que les coups, les
+  coups annoncés ou les positions estimées changent) ; un coup en position estimée (pointillé) partait comme une vérité (il est
+  signalé dans la même alerte). Reste préexistant, pour une v50 : changer « Coups » en revue d'une ancienne série d'un lot
+  relance la détection et efface les trous de cette série.
 - Sur la photo d'essai de l'utilisateur, relue par la v49 avec « Coups » vide : 9 trous détectés, avertissement « Série 1 : 9
   trous placés, mais « Coups » est vide ». Le contrôle ne voit pas un trou oublié si « Coups » est faux de la même façon.
 

@@ -339,7 +339,7 @@ réécrire la référence pour faire passer un test, c'est perdre le garde-fou.
   Samsung Internet ni sur d'autres téléphones. Une séance reçue se contrôle sur les photos avant d'entrer au banc, et les photos
   d'un camarade n'entrent dans le dépôt public qu'avec son accord.
   v49 : avant de préparer le fichier, un écart entre « Coups » et les trous placés d'une série (ou « Coups » vide) est signalé
-  série par série ; « Préparer quand même » passe outre.
+  série par série, comme un coup en position estimée (pointillé) ; « Préparer quand même » passe outre.
 
 ## À ne jamais faire
 

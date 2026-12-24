@@ -67,6 +67,9 @@ test("v49 : ecartsCoups signale « Coups » vide, trou oublié et faux trou, sé
   /** @type {CoupSauve[]} */ const shots = [[0, 0, 0], [1, 1, 0], [2, 2, 1], [3, 3, 1], [4, 4, 1], [5, 5, 2]];
   assert.deepEqual(ecartsCoups([{ serie: 0, coups: 2 }, { serie: 1, coups: 3 }, { serie: 2, coups: 1 }], shots), []);
   assert.deepEqual(ecartsCoups([{ serie: 0, coups: 0 }, { serie: 1, coups: 4 }, { serie: 2, coups: 0 }, { serie: 2, coups: 1 }], shots),
-    [{ serie: 0, coups: 0, places: 2 }, { serie: 1, coups: 4, places: 3 }]);   // série 3 photographiée deux fois : la dernière compte
-  assert.deepEqual(ecartsCoups([{ serie: 1, coups: 2 }], shots), [{ serie: 1, coups: 2, places: 3 }]);
+    [{ serie: 0, coups: 0, places: 2, estimes: 0 }, { serie: 1, coups: 4, places: 3, estimes: 0 }]);   // série 3 photographiée deux fois : la dernière compte
+  assert.deepEqual(ecartsCoups([{ serie: 1, coups: 2 }], shots), [{ serie: 1, coups: 2, places: 3, estimes: 0 }]);
+  // nombres justes, mais un coup estimé (pointillé) en série 2 : signalé
+  assert.deepEqual(ecartsCoups([{ serie: 0, coups: 2 }, { serie: 1, coups: 3 }], shots, [false, false, false, true, false, false]),
+    [{ serie: 1, coups: 3, places: 3, estimes: 1 }]);
 });

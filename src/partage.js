@@ -44,7 +44,12 @@ function base64(b){
 }
 
 /** Empreinte de la séance en cours : le fichier préparé n'est plus le bon dès qu'elle change. */
-const empreinte = () => { const s = seanceCourante(); return s ? JSON.stringify([s.shots, s.series, s.date, photosDeLaSeance().length]) : ""; };
+// v49 (contrôle) : les coups annoncés et les positions estimées en font partie (alerte restée affichée après une correction).
+const empreinte = () => { const s = seanceCourante();
+  return s ? JSON.stringify([s.shots, s.series, s.date, photosDeLaSeance().map(p => p.coups), estimes()]) : ""; };
+/** Pour chaque coup de la séance en cours (même ordre que seanceCourante().shots), vrai s'il est en position estimée. */
+const estimes = () => state.holes.map(h => !!h.est);
+/** @type {string | null} empreinte de la séance quand l'alerte sur les coups a été affichée */ let sigAlerte = null;
 
 /** @type {{fichier: Blob, nom: string, sig: string} | null} */ let pret = null;
 let enCours = false;
@@ -56,15 +61,17 @@ function dit(texte, genre = ""){ const m = $("shareMsg"); m.className = "msg" + 
 function majCadre(){
   const avec = !state.sample && photosDeLaSeance().length > 0 && !!seanceCourante();
   $("shareCard").hidden = !avec;
-  if (!avec) $("shareWarn").hidden = true;
+  if (!$("shareWarn").hidden && (!avec || empreinte() !== sigAlerte)){ $("shareWarn").hidden = true; if (avec && !enCours) dit("Séance modifiée : touche de nouveau « Préparer le fichier » pour vérifier."); }
   if (pret && (!avec || empreinte() !== pret.sig)){ pret = null; $("shareReady").hidden = true; if (!enCours) dit("Séance modifiée : prépare de nouveau le fichier."); }
 }
 
-/** @param {{serie: number, coups: number, places: number}} e */
+/** @param {{serie: number, coups: number, places: number, estimes: number}} e */
 function ligneEcart(e){
   const t = `${e.places} trou${e.places > 1 ? "s" : ""} placé${e.places > 1 ? "s" : ""}`;
-  return `<li><b>Série ${e.serie + 1}</b> : ${e.coups === 0 ? `${t}, mais « Coups » est vide.`
-    : e.places < e.coups ? `${t} pour ${e.coups} coups. Un trou oublié ?` : `${t} pour ${e.coups} coups. Un faux trou ?`}</li>`;
+  const nb = e.coups === e.places ? "" : e.coups === 0 ? `${t}, mais « Coups » est vide.`
+    : e.places < e.coups ? `${t} pour ${e.coups} coups. Un trou oublié ?` : `${t} pour ${e.coups} coups. Un faux trou ?`;
+  const est = e.estimes ? `${e.estimes} coup${e.estimes > 1 ? "s" : ""} en position estimée (cercle en pointillé) : déplace-${e.estimes > 1 ? "les" : "le"} sur ${e.estimes > 1 ? "leurs vrais trous" : "son vrai trou"}.` : "";
+  return `<li><b>Série ${e.serie + 1}</b> : ${[nb, est].filter(Boolean).join(" ")}</li>`;
 }
 
 /** v49 : « Préparer quand même » passe outre l'avertissement sur les coups (coup hors de la cible, balle dans un trou). */
@@ -77,11 +84,11 @@ async function prepare(forcer = false){
     if (!s || !liste.length){ dit("Aucune photo ou aucun impact dans cette séance.", "err"); return; }
     // v49 : le fichier sert de vérité au banc d'essai. Un trou oublié ou un nombre de coups vide y deviendrait une erreur de
     // l'appli : on prévient, série par série, sans interdire (un coup peut manquer pour de vrai).
-    const ecarts = ecartsCoups(liste, s.shots);
+    const ecarts = ecartsCoups(liste, s.shots, estimes());
     if (ecarts.length && !forcer){
-      $("shareWarnTxt").innerHTML = `<b>Vérifie avant d'envoyer.</b> Le nombre de coups ne correspond pas aux trous placés :<ul>${ecarts.map(ligneEcart).join("")}</ul>`
+      $("shareWarnTxt").innerHTML = `<b>Vérifie avant d'envoyer.</b> Certaines séries ne sont pas sûres :<ul>${ecarts.map(ligneEcart).join("")}</ul>`
         + `Place le trou oublié ou corrige « Coups » sur la photo de cette série, puis prépare de nouveau. Si un coup est vraiment hors de la cible ou passé dans un trou, touche « Préparer quand même ».`;
-      $("shareWarn").hidden = false; dit(""); return;
+      sigAlerte = empreinte(); $("shareWarn").hidden = false; dit(""); return;
     }
     const sig = empreinte();
     /** @type {PhotoPartagee[]} */ const photos = [];
