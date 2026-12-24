@@ -25,6 +25,7 @@ interface ElementsC50 {
   "bSave": HTMLElementTagNameMap["button"];
   "bShare": HTMLElementTagNameMap["button"];
   "bShareDl": HTMLElementTagNameMap["button"];
+  "bShareForce": HTMLElementTagNameMap["button"];
   "bShareGo": HTMLElementTagNameMap["button"];
   "bTirNo": HTMLElementTagNameMap["button"];
   "bTirOk": HTMLElementTagNameMap["button"];
@@ -124,6 +125,8 @@ interface ElementsC50 {
   "shareInfo": HTMLElementTagNameMap["div"];
   "shareMsg": HTMLElementTagNameMap["div"];
   "shareReady": HTMLElementTagNameMap["div"];
+  "shareWarn": HTMLElementTagNameMap["div"];
+  "shareWarnTxt": HTMLElementTagNameMap["div"];
   "shotBody": HTMLElementTagNameMap["tbody"];
   "sOf": HTMLElementTagNameMap["div"];
   "sRange": HTMLElementTagNameMap["div"];

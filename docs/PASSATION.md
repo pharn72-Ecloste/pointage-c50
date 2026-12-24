@@ -761,6 +761,23 @@ partait sans photo : la sauvegarde `.json` ne garde que les coups, et contient t
 - Joint à cette version : `margesEcran` compare désormais les proportions de la fenêtre et de l'écran (le S21 donne une fenêtre
   de 411 × 914 pour un écran de 360 × 800) ; un onglet de 800 px de haut ne prend plus la marge de secours. Test à 411 px ajouté.
 
+## v49 (24/12/2026) : nombre de coups vérifié avant le partage
+
+Premier envoi réel de l'utilisateur (24/12, S21, WhatsApp et Messenger) : le fichier arrive intact en `.txt`. Mais la séance
+d'essai avait 9 trous placés pour 10 trous visibles, et « Coups » vide (`coupsParPhoto: [0]`). Ce fichier serait entré au banc
+avec un coup en moins dans la vérité. Choix de l'utilisateur (carte du 24/12) : ajouter ce contrôle avant de diffuser.
+
+- « Préparer le fichier » compare, série par série, les coups annoncés de la photo de la série (la dernière photo si elle a été
+  reprise) aux trous placés (`ecartsCoups`, `src/donnees.js`, testé sous Node). En cas d'écart, un cadre dit quelle série et
+  pourquoi (« Coups » vide, trou oublié, faux trou) et rien n'est préparé. « Préparer quand même » passe outre : un coup hors de
+  la cible ou passé dans un trou existant reste possible. Le cadre disparaît dès que les nombres concordent.
+- Contrôle avant fusion : l'alerte restait affichée après une correction (elle disparaît maintenant dès que les coups, les
+  coups annoncés ou les positions estimées changent) ; un coup en position estimée (pointillé) partait comme une vérité (il est
+  signalé dans la même alerte). Reste préexistant, pour une v50 : changer « Coups » en revue d'une ancienne série d'un lot
+  relance la détection et efface les trous de cette série.
+- Sur la photo d'essai de l'utilisateur, relue par la v49 avec « Coups » vide : 9 trous détectés, avertissement « Série 1 : 9
+  trous placés, mais « Coups » est vide ». Le contrôle ne voit pas un trou oublié si « Coups » est faux de la même façon.
+
 ## Pistes d'évolution
 
 L'utilisateur a dit avoir des idées d'évolution sans les avoir encore détaillées : demande-les lui avant de

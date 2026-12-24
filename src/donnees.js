@@ -159,4 +159,21 @@ function documentPartage(s, photos, version){
     shots: s.shots.map(c => /** @type {CoupSauve} */ (c.slice())), photos};
 }
 
-export { MAX_SERIES, documentPartage, armeLue, clicLu, esc, nettoieSeance, reglagesLus, seancesLues, tireursLus };
+/**
+ * v49 : séries à vérifier avant un partage. Nombre de coups annoncés vide ou différent des trous placés (essai du 24/12 :
+ * « Coups » vide et un trou oublié, 9 placés pour 10 tirés), ou coups en position estimée (pointillé) : le fichier sert de
+ * vérité au banc, une position estimée n'en est pas une. Une série photographiée plusieurs fois compte sa dernière photo.
+ * @param {{serie: number, coups: number}[]} photos @param {CoupSauve[]} shots
+ * @param {boolean[]} [estimes] pour chaque coup de `shots`, vrai s'il est en position estimée
+ * @returns {{serie: number, coups: number, places: number, estimes: number}[]} triées par série
+ */
+function ecartsCoups(photos, shots, estimes = []){
+  /** @type {Map<number, number>} */ const annonces = new Map();
+  for (const p of photos) annonces.set(p.serie, p.coups);
+  return [...annonces].sort((a, b) => a[0] - b[0])
+    .map(([serie, coups]) => ({serie, coups, places: shots.filter(c => c[2] === serie).length,
+      estimes: shots.filter((c, i) => c[2] === serie && estimes[i]).length}))
+    .filter(e => e.coups !== e.places || e.estimes > 0);
+}
+
+export { MAX_SERIES, documentPartage, ecartsCoups, armeLue, clicLu, esc, nettoieSeance, reglagesLus, seancesLues, tireursLus };
