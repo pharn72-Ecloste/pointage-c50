@@ -139,4 +139,24 @@ function seancesLues(lecture){
   return {seances, abimees};
 }
 
-export { MAX_SERIES, armeLue, clicLu, esc, nettoieSeance, reglagesLus, seancesLues, tireursLus };
+// ---------- partage d'une séance (v48) ----------
+/** @typedef {{nom: string, serie: number, coups: number, largeur: number, hauteur: number, jpeg: string}} PhotoPartagee */
+/**
+ * @typedef {{app: "pointage-c50", type: "partage", v: 1, version: string, date: string, calibre: string, caliberMm: number | null,
+ *   distanceM: number | null, mun: string, pos: string, series: number, coupsParPhoto: number[], shots: CoupSauve[],
+ *   photos: PhotoPartagee[]}} SeancePartagee
+ */
+/**
+ * Fichier « Partager cette séance » : rien qui désigne le tireur (ni nom, ni arme, ni note, ni clic, ni vitesses, ni
+ * identifiant ou heure d'enregistrement). Les champs sont choisis un par un : un champ ajouté plus tard à une séance ne part
+ * pas sans qu'on l'ajoute ici.
+ * @param {SeanceSansId} s séance telle qu'elle serait enregistrée @param {PhotoPartagee[]} photos @param {string} version
+ * @returns {SeancePartagee}
+ */
+function documentPartage(s, photos, version){
+  return {app: "pointage-c50", type: "partage", v: 1, version, date: s.date, calibre: s.calibre || "", caliberMm: s.caliberMm ?? null,
+    distanceM: s.distanceM ?? null, mun: s.mun || "", pos: s.pos || "", series: s.series ?? 1, coupsParPhoto: photos.map(p => p.coups),
+    shots: s.shots.map(c => /** @type {CoupSauve} */ (c.slice())), photos};
+}
+
+export { MAX_SERIES, documentPartage, armeLue, clicLu, esc, nettoieSeance, reglagesLus, seancesLues, tireursLus };

@@ -386,6 +386,18 @@ table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
           <div class="row" style="margin-top:10px"><button class="btn primary" id="bSave">Enregistrer dans l'historique</button></div>
           <div class="msg" id="saveMsg"></div>
         </div>
+
+        <div class="card sec" id="shareCard" hidden>
+          <h2>Partager cette séance</h2>
+          <p class="note" style="margin-top:0">Pour aider à améliorer la détection : un seul fichier avec les photos de cette séance et tes impacts, à envoyer par message ou par e-mail. Corrige d'abord chaque coup sur chaque série : un trou oublié ou mal placé fausse le banc d'essai.</p>
+          <p class="note"><b>Le fichier contient</b> les photos de la séance, recopiées sans leurs métadonnées (lieu, heure, modèle du téléphone), les coups corrigés, la date, le calibre, la distance, la munition et la position. <b>Il ne contient pas</b> ton nom, ton arme, ta note ni tes autres séances.</p>
+          <div class="row" style="margin-top:10px"><button class="btn" id="bShare">Préparer le fichier</button></div>
+          <div id="shareReady" hidden>
+            <div class="msg" id="shareInfo"></div>
+            <div class="row" style="margin-top:8px"><button class="btn primary" id="bShareGo">Envoyer…</button><button class="btn" id="bShareDl">Enregistrer le fichier</button></div>
+          </div>
+          <div class="msg" id="shareMsg"></div>
+        </div>
       </div>
     </div>
     <div class="stand" id="standBar">

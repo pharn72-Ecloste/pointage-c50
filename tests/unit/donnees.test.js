@@ -48,3 +48,16 @@ test("textes coupés à 200 caractères, nombres invalides supprimés, séries p
   assert.equal(r.series, 1);
   assert.ok(MAX_SERIES >= 1000);
 });
+
+test("v48 : le fichier partagé ne garde rien qui désigne le tireur", async () => {
+  const { documentPartage } = await import("../../src/donnees.js");
+  const s = { date: "2026-12-24", arme: "Glock de Paul", tireur: "Paul", note: "stand de Lyon", mun: "S&B 124 gr", pos: "Deux mains debout",
+    calibre: "9 mm Luger", caliberMm: 9, distanceM: 25, v0: 350, vsd: 4, clickVal: 0.1, clickUnit: "mrad", createdAt: 1798000000000, v: 1, series: 2,
+    /** @type {CoupSauve[]} */ shots: [[1.2, -3.4, 0], [10.5, 22.1, 1, 9]] };
+  const photos = [{ nom: "photo-01.jpg", serie: 0, coups: 1, largeur: 10, hauteur: 8, jpeg: "AA==" }, { nom: "photo-02.jpg", serie: 1, coups: 1, largeur: 10, hauteur: 8, jpeg: "AA==" }];
+  const d = documentPartage(s, photos, "v48");
+  assert.deepEqual(Object.keys(d).sort(), ["app", "caliberMm", "calibre", "coupsParPhoto", "date", "distanceM", "mun", "photos", "pos", "series", "shots", "type", "v", "version"]);
+  assert.deepEqual(d.shots, s.shots); assert.notEqual(d.shots[0], s.shots[0]);   // copie : la séance en cours n'est pas touchée
+  assert.deepEqual(d.coupsParPhoto, [1, 1]);
+  assert.doesNotMatch(JSON.stringify(d), /Paul|Lyon|Glock|1798000000000/);
+});

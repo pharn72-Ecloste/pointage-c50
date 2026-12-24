@@ -118,7 +118,10 @@ function margesEcran(){
   if (saisie(document.activeElement)) return;   // clavier ouvert : la fenêtre rétrécit, la page ne doit pas sauter
   const portrait = innerHeight >= innerWidth;
   const hEcran = portrait ? Math.max(screen.width, screen.height) : Math.min(screen.width, screen.height);
-  const plein = innerHeight >= hEcran - 2;
+  const lEcran = portrait ? Math.min(screen.width, screen.height) : Math.max(screen.width, screen.height);
+  // v48 : la fenêtre et l'écran n'ont pas toujours la même échelle (S21 : fenêtre 411 × 914, écran 360 × 800). On compare
+  // donc les proportions, ramenées à la largeur de la fenêtre : un onglet de 800 px de haut ne passe plus pour le plein écran.
+  const plein = innerHeight * lEcran >= (hEcran - 2) * innerWidth;
   const r = document.documentElement;
   r.style.setProperty("--haut", plein ? MARGE_HAUT + "px" : "0px");
   r.style.setProperty("--bas", plein ? MARGE_BAS + "px" : "0px");
