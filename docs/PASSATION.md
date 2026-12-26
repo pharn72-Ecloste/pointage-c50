@@ -796,6 +796,23 @@ Trouvé par le contrôle de la v49, préexistant : changer « Coups » relançai
   ou un aller-retour ◀ ▶), seulement que la détection n'est pas relancée pour ne pas écraser une correction.
 - Numéro v51 : branche recalée sur main après la fusion de la v50 (trou collé à un cordon), le 24/12.
 
+## Banc : premier envoi d'un camarade (26/12/2026, sans changement de l'appli)
+
+Fichier « Partager cette séance » (v51) reçu d'un camarade de l'utilisateur, déballé par `outils/partage.cjs` : séance du 15/12,
+.45 ACP (11,43 mm) à 25 m, une main debout, une photo 1950 × 2600 de 5 coups, cible à 10 noir, fond clair derrière les trous.
+Photo sans GPS ni nom (EXIF réduit à l'espace couleur et aux dimensions), ne montrant que la cible ; publiée avec l'accord du
+tireur, transmis par l'utilisateur le 26/12.
+
+- Les positions du fichier sont celles de la détection du téléphone, sans correction (écart ≤ 0,2 mm avec le rejeu v51). Elles
+  ont été vérifiées une à une sur la photo : trous centrés. Points 9, 8, 8, 8, 7 = 40, aucun bord à moins de 1 mm d'un cordon.
+- Rejeu v51 (Chromium de bureau, rendu normal et sans lissage) : calage sur les trois anneaux, 8,55 px/mm, 5 sur 5, 0 en trop.
+- Premier .45 ACP du banc et première photo directe d'une cible à 10 noir. Un anneau bleu-vert entoure chaque trou, d'un diamètre
+  proche du calibre (hypothèse : enrobage des ogives TC-HP) ; il ne gêne pas la détection ici. Cas facile (trous espacés) : il ne
+  dit rien des groupements serrés au .45.
+- Le tableau « Fiabilité mesurée sur tes cibles » (`index.html`) n'est pas mis à jour : il reste celui de la v42 (le 24/12 n'y
+  est pas non plus) ; le changer demanderait une nouvelle version de l'appli.
+- Le camarade est volontaire pour envoyer d'autres séances.
+
 ## Pistes d'évolution
 
 L'utilisateur a dit avoir des idées d'évolution sans les avoir encore détaillées : demande-les lui avant de

@@ -1,0 +1,38 @@
+{
+ "seance": "15/12/2026",
+ "source": "fichier « Partager cette séance » (v51) d'un camarade de Théo, une photo, 5 coups annoncés. Positions de la détection v51 du téléphone, sans correction du tireur, vérifiées une à une sur la photo le 26/12/2026 (trous centrés). Cible à 10 noir, .45 ACP. Photo publiée avec l'accord du tireur (donné à Théo le 26/12/2026).",
+ "calibre": ".45 ACP",
+ "caliberMm": 11.43,
+ "distanceM": 25,
+ "mun": "5.1gr N340 230gr TC-HP",
+ "coupsParPhoto": [
+  5
+ ],
+ "shots": [
+  [
+   -10,
+   -36,
+   0
+  ],
+  [
+   -50.4,
+   -36.6,
+   0
+  ],
+  [
+   31.6,
+   -65.1,
+   0
+  ],
+  [
+   -29,
+   -71.7,
+   0
+  ],
+  [
+   -15.3,
+   -86,
+   0
+  ]
+ ]
+}
