@@ -87,6 +87,12 @@ const SEANCES = [
   // Le défaut ne se voit qu'avec une réduction d'image sans lissage (sansLissage), plus proche de ce qu'a donné le téléphone :
   // la séance est jouée dans les deux rendus. Rendu normal : le trou du « 7 » est écarté comme fragment de chiffre (aire
   // 21,9 mm² pour un seuil de 22,9), non localisé.
+  // 15/12/2026 : premier envoi d'un camarade (fichier « Partager cette séance », v51), .45 ACP à 25 m, une photo de 5 coups.
+  // Premier .45 ACP et première photo directe d'une cible à 10 noir ; trous bien espacés, anneau bleu-vert autour de chacun
+  // (enrobage des ogives, hypothèse). Cas facile : ne dit rien des groupements serrés.
+  { nom: "15/12/2026, .45 ACP", ref: "attendu-2026-12-15.json", cal: "11.43", coups: [5],
+    verite: "verite-2026-12-15.json", plancher: { trouves: 5, enTrop: 0 },
+    photos: ["2026-12-15_photo1.jpg"] },
   { nom: "24/12/2026", ref: "attendu-2026-12-24.json", coups: [10],
     verite: "verite-2026-12-24.json", plancher: { trouves: 9, enTrop: 0 },
     photos: ["2026-12-24_photo1.jpg"] },
