@@ -21,6 +21,7 @@ interface ElementsC50 {
   "bNext": HTMLElementTagNameMap["label"];
   "bPick": HTMLElementTagNameMap["button"];
   "bPrevPhoto": HTMLElementTagNameMap["button"];
+  "bRapport": HTMLElementTagNameMap["button"];
   "brouillonBox": HTMLElementTagNameMap["div"];
   "bSave": HTMLElementTagNameMap["button"];
   "bShare": HTMLElementTagNameMap["button"];
@@ -114,6 +115,7 @@ interface ElementsC50 {
   "nInfo": HTMLElementTagNameMap["span"];
   "pickTxt": HTMLElementTagNameMap["span"];
   "presets": HTMLElementTagNameMap["div"];
+  "rapMsg": HTMLElementTagNameMap["div"];
   "restoreMsg": HTMLElementTagNameMap["div"];
   "saveMsg": HTMLElementTagNameMap["div"];
   "sAvg": HTMLElementTagNameMap["strong"];

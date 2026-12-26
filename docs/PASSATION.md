@@ -813,6 +813,32 @@ tireur, transmis par l'utilisateur le 26/12.
   est pas non plus) ; le changer demanderait une nouvelle version de l'appli.
 - Le camarade est volontaire pour envoyer d'autres séances.
 
+## v52 (26/12/2026) : R50 et R90, rapport PDF, confirmation d'un toucher
+
+Idées relevées dans TargetLab, l'appli Android d'un camarade de l'utilisateur (analyse statique du 26/12) : reprises comme idées,
+sans rien de son code. Choix de l'utilisateur (carte « A et B », 26/12). La détection ne change pas : banc identique à la v51.
+
+- **R50 / R90** (`rayons`, `src/score.js`) : plus petit cercle centré sur le PMI qui contient au moins 50 % (90 %) des centres
+  d'impact, soit le ⌈p·n⌉-ième rayon trié, sans interpolation, pour que le cercle contienne vraiment ces coups. Sous 10 coups, R90 est
+  le rayon du coup le plus éloigné (dit dans le rapport). Lignes ajoutées à Groupement et au détail de l'historique ; deux colonnes
+  `r50_mm`, `r90_mm` à la FIN du CSV pour ne pas décaler un tableur existant.
+- **Rapport PDF** (`src/rapport.js`, nouveau module ajouté à `MODULES`) : PDF 1.4 d'une page écrit à la main (texte, traits,
+  cercles en Bézier ; Helvetica et Helvetica-Bold du lecteur, WinAnsi). Choisi plutôt que `window.print()` : un vrai fichier, hors
+  ligne, à envoyer par WhatsApp, sans dépendre de l'impression de Samsung Internet. Contenu : en-tête (date, tireur, arme, calibre,
+  distance, munition, position), cible dessinée en vecteurs avec impacts aux couleurs des séries, PMI, R50 (plein) et R90 (tirets),
+  points et fourchette, tableau de groupement mm / MOA / mrad, séries (deux colonnes au-delà de 8, coupées et annoncées si la page
+  manque), coups (n°, série, points, ~ près d'un cordon, j points fixés), note, pied de page. Testé sous Node (structure, table
+  xref, une page même à 120 coups en 30 séries) et rendu avec pdftoppm sur 11/10, 06/11 et 15/12. Taille : 10 à 37 Ko sur ces trois séances.
+  La photo n'est pas dans le rapport (piste si l'utilisateur la veut).
+- **Confirmation d'un toucher** : le cadre « À vérifier » liste aussi les cercles en pointillé (`est` : déchirure ou zone assombrie ;
+  `split` : découpé d'un trou groupé) avec Voir, ✓ (le cercle devient plein, comme après un déplacement) et ✕ (retire l'impact). En
+  mode Déplacer, toucher un cercle en pointillé sans le glisser le confirme. « Annuler » revient en arrière. Un coup en pointillé
+  comptait déjà dans le total : rien ne change aux points. Confirmé, il ne compte plus comme « à vérifier » dans l'import par lot ni
+  dans l'alerte de partage.
+- La barre Stand garde son compteur des seuls coups près d'un cordon : y ajouter les pointillés le gonflait de 4 sur la photo 1 du
+  20/11 (trous découpés).
+- Note du tableau Impacts corrigée : « ≈ » signale un bord à moins de 1 mm d'un cordon depuis la v43 (le texte disait 0,4 mm).
+
 ## Pistes d'évolution
 
 L'utilisateur a dit avoir des idées d'évolution sans les avoir encore détaillées : demande-les lui avant de

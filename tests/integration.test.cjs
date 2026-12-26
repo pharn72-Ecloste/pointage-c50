@@ -761,3 +761,46 @@ test("v51 : « Coups » changé en revue d'une ancienne série d'un lot : ses tr
   assert.deepEqual(erreurs, []);
   await contexte.close();
 });
+
+test("v52 : un cercle en pointillé se confirme d'un toucher (✓ ou toucher en Déplacer), R50/R90 affichés, rapport PDF d'une page", async () => {
+  const { contexte, page, erreurs } = await telephone();
+  await page.fill("#fShots", "5"); await page.locator("#fShots").blur();
+  await page.setInputFiles("#fileCam", photo20(1));
+  await page.waitForFunction(() => { const e = /** @type {{ sample: boolean, holes: unknown[] } | undefined} */ (window.__c50?.state); return !!e && !e.sample && e.holes.length > 1; }, null, { timeout: PRET_MS });
+  await page.waitForTimeout(500);
+  assert.match(await page.textContent("#dispBody") || "", /R50 · 50 % des coups.*R90 · 90 % des coups/s);
+  /** @returns {Promise<number>} */
+  const aVerifier = async () => (await page.isHidden("#stDoute")) ? 0 : Number((/(\d+) à vérifier/.exec(await page.textContent("#stDoute") || "") || [])[1]);
+  const doutesCordon = await aVerifier();
+  // deux trous passent en pointillé (comme une position estimée) ; un changement de réglage redessine
+  await page.evaluate(() => { const e = /** @type {{ holes: { est?: boolean, split?: boolean }[] }} */ (window.__c50?.state); e.holes[0].est = true; e.holes[1].split = true; });
+  await page.selectOption("#fHand", "gauche"); await page.dispatchEvent("#fHand", "input");
+  assert.match(await page.textContent("#douteBox") || "", /À confirmer : cercles en pointillé.*Coup 1, série 1 · position estimée dans une déchirure.*Coup 2, série 1 · séparé d'un trou groupé/s);
+  assert.equal(await aVerifier(), doutesCordon);   // la barre Stand ne compte que les coups près d'un cordon (fourchette), comme en v46
+  const nAvant = await page.evaluate(() => /** @type {{ holes: unknown[] }} */ (window.__c50?.state).holes.length);
+  await page.click('#douteBox button[data-ok="0"]');
+  const est0 = await page.evaluate(() => { const h = /** @type {{ holes: { est?: boolean, x: number }[] }} */ (window.__c50?.state).holes[0]; return !!h.est; });
+  assert.equal(est0, false);
+  assert.equal(await page.evaluate(() => /** @type {{ holes: unknown[] }} */ (window.__c50?.state).holes.length), nAvant);   // rien d'ajouté ni de retiré
+  // le second : toucher sans glisser en mode Déplacer
+  await page.click('button[data-mode="move"]');
+  await page.locator("#cv").scrollIntoViewIfNeeded();
+  const p = await page.evaluate(() => { const c = /** @type {{ state: { holes: { x: number, y: number }[] }, toScreen: (p: {x: number, y: number}) => {x: number, y: number} }} */ (/** @type {unknown} */ (window.__c50)); return c.toScreen(c.state.holes[1]); });
+  const box = await page.locator("#cv").boundingBox(); assert.ok(box);
+  await page.mouse.click(box.x + p.x, box.y + p.y);
+  const h1 = await page.evaluate(() => { const h = /** @type {{ holes: { split?: boolean }[] }} */ (window.__c50?.state).holes[1]; return !!h.split; });
+  assert.equal(h1, false);
+  assert.doesNotMatch(await page.textContent("#douteBox") || "", /Coup [12], série 1 · (position|séparé)/);
+  // « Annuler » remet le pointillé
+  await page.click("#bUndo");
+  assert.equal(await page.evaluate(() => !!(/** @type {{ holes: { split?: boolean }[] }} */ (window.__c50?.state).holes[1].split)), true);
+  // rapport PDF de la séance en cours
+  const [dl] = await Promise.all([page.waitForEvent("download"), page.click("#bRapport")]);
+  assert.match(dl.suggestedFilename(), /^rapport-c50-\d{4}-\d{2}-\d{2}\.pdf$/);
+  const pdf = fs.readFileSync(/** @type {string} */ (await dl.path())).toString("latin1");
+  assert.ok(pdf.startsWith("%PDF-1.4") && pdf.trimEnd().endsWith("%%EOF"));
+  assert.equal((pdf.match(/\/Type \/Page\b/g) || []).length, 1);
+  assert.match(await page.textContent("#rapMsg") || "", /Rapport PDF prêt/);
+  assert.deepEqual(erreurs, []);
+  await contexte.close();
+});
