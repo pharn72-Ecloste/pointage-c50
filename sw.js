@@ -1,8 +1,8 @@
 // Pointage C50 : fonctionne hors ligne (stand sans réseau).
-const CACHE = "pointage-c50-v51";
+const CACHE = "pointage-c50-v52";
 // v38 : le code est réparti en modules (src/). Chaque fichier doit figurer ici, sinon l'appli ne démarre pas hors ligne
 // (tests/unit/regles.test.js vérifie que la liste est complète).
-const MODULES = ["commun", "score", "calage", "detection", "series", "interface", "donnees", "historique", "longue-vue", "stand", "partage", "main"]
+const MODULES = ["commun", "score", "calage", "detection", "series", "interface", "donnees", "historique", "longue-vue", "stand", "partage", "rapport", "main"]
   .map(m => `./src/${m}.js`);
 // v39 : la « coquille » = la page et ses modules. Elle se met à jour d'un seul bloc : chaque ouverture en ligne
 // télécharge les 13 fichiers ; s'ils arrivent tous, valides, en moins de 3 s, ils forment la nouvelle coquille ; sinon la

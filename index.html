@@ -69,7 +69,7 @@ button,select,input{font:inherit;color:inherit}
 @media (max-width:560px){.brand small{display:none}.stage{height:62vh}.sync{margin-left:0}}
 .card{background:var(--surface);border:1px solid var(--line);border-radius:10px}
 .stagecard{overflow:hidden}
-#view-an.occupe .toolbar,#view-an.occupe .stage,#view-an.occupe .lotnav,#view-an.occupe #bSave,.occupe#bLvCal{opacity:.45;pointer-events:none}
+#view-an.occupe .toolbar,#view-an.occupe .stage,#view-an.occupe .lotnav,#view-an.occupe #bSave,#view-an.occupe #bRapport,.occupe#bLvCal{opacity:.45;pointer-events:none}
 .toolbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px;border-bottom:1px solid var(--line)}
 .toolbar .sp{flex:1}
 .stage{position:relative;background:var(--stage);height:min(72vh,720px);min-height:340px;touch-action:none;user-select:none;-webkit-user-select:none}
@@ -358,7 +358,7 @@ table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
             <tbody id="dispBody"></tbody>
           </table>
           <div class="corr" id="corr" hidden></div>
-          <p class="note">Axes : x vers la droite, y vers le haut, origine au centre de la cible. Écart-types calculés sur n−1. La fourchette 95 % montre la précision de l'écart-type radial : plus il y a de coups, plus elle se resserre. Groupement (l'« écart » de la feuille de tir) = distance centre à centre des deux impacts les plus éloignés, tracée en pointillés blancs.</p>
+          <p class="note">Axes : x vers la droite, y vers le haut, origine au centre de la cible. Écart-types calculés sur n−1. La fourchette 95 % montre la précision de l'écart-type radial : plus il y a de coups, plus elle se resserre. Groupement (l'« écart » de la feuille de tir) = distance centre à centre des deux impacts les plus éloignés, tracée en pointillés blancs. R50 et R90 = rayon du plus petit cercle centré sur le PMI qui contient la moitié des coups, puis 90 % d'entre eux ; sous 10 coups, R90 est la distance du coup le plus éloigné.</p>
         </div>
 
         <div class="card sec">
@@ -370,7 +370,7 @@ table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
         <div class="card sec">
           <h2>Impacts</h2>
           <div class="shots"><table><thead><tr><th>#</th><th>Série</th><th>Position</th><th>x mm</th><th>y mm</th><th>pts</th><th>déc.</th></tr></thead><tbody id="shotBody"></tbody></table></div>
-          <p class="note">◌ = impact séparé d'un trou groupé : vérifie-le sur l'image. ≈ = le trou est à moins de 0,4 mm d'un cordon : c'est à la jauge de trancher. Touche les points d'un impact pour les corriger (✎).</p>
+          <p class="note">◌ = impact séparé d'un trou groupé : vérifie-le sur l'image. ≈ = le bord du trou passe à moins de 1 mm d'un cordon : c'est à la jauge de trancher. Touche les points d'un impact pour les corriger (✎).</p>
         </div>
 
         <div class="card sec">
@@ -384,8 +384,10 @@ table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
             <div class="field"><label for="fVsd">Écart-type vitesse</label><input id="fVsd" type="number" inputmode="decimal" min="0" placeholder="m/s"></div>
             <div class="field full"><label for="fNote">Note</label><input id="fNote" placeholder="météo, fatigue, réglage…"></div>
           </div>
-          <div class="row" style="margin-top:10px"><button class="btn primary" id="bSave">Enregistrer dans l'historique</button></div>
+          <div class="row" style="margin-top:10px"><button class="btn primary" id="bSave">Enregistrer dans l'historique</button><button class="btn" id="bRapport">Rapport PDF</button></div>
           <div class="msg" id="saveMsg"></div>
+          <div class="msg" id="rapMsg"></div>
+          <p class="note">« Rapport PDF » : une page avec la cible dessinée, les points, le groupement (R50, R90), les séries et la liste des coups, à garder ou à envoyer. Il se fait aussi depuis l'historique, pour une séance enregistrée.</p>
         </div>
 
         <div class="card sec" id="shareCard" hidden>

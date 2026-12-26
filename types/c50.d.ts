@@ -61,6 +61,8 @@ interface Stats {
   mx?: number; my?: number; off?: number; avg?: number;
   sdx?: number; sdy?: number; sdr?: number; mr?: number; es?: number; esI?: number; esJ?: number;
   sdrCI?: [number, number] | null;
+  /** v52 : rayons autour du PMI contenant 50 % et 90 % des coups, mm (dès 2 coups) */
+  r50?: number; r90?: number;
   toMrad: (v: number | null | undefined) => number | null;
   toMoa: (v: number | null | undefined) => number | null;
 }

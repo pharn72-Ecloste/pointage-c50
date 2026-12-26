@@ -1,10 +1,11 @@
 // @ts-check
 // Pointage C50 : module « historique ». Code sorti tel quel de index.html en v38 (modules natifs, sans compilation).
-import { $, $dyn, $type, MOA_PER_MRAD, R_BLACK, R_X, ZONE_W, calMm, clicVal, codeErreur, distM, fmt, ls, sgn, state } from "./commun.js";
+import { $, $dyn, $type, MOA_PER_MRAD, R_BLACK, R_X, ZONE_W, calMm, clicVal, codeErreur, distM, fmt, ls, nbCoups, sgn, state } from "./commun.js";
 import { analyzeFliers, computeStats, sigmaCI, toPts } from "./score.js";
 import { serColor } from "./detection.js";
 import { currentShots, lot, lotShow, occupe, refresh, renderSeries, surRefresh } from "./interface.js";
 import { esc, nettoieSeance, reglagesLus, seancesLues, tireursLus } from "./donnees.js";
+import { rapportPdf } from "./rapport.js";
 
 // ---------- tireurs et armes ----------
 // c50_tireurs : [{nom, armes:[{arme, cal, dist, click?, unit?}]}] (click/unit depuis la v16 : valeur d'un clic de ses organes de visée). Le premier est le propriétaire du téléphone : ses séances n'ont
@@ -146,7 +147,7 @@ async function initStore(){
   }
   await reprendBrouillon();
 }
-const LIGNE_LOCALE = "Données enregistrées sur cet appareil · v51";
+const LIGNE_LOCALE = "Données enregistrées sur cet appareil · v52";
 /** Numéro de version affiché sous le titre (v48 : écrit aussi dans un fichier partagé). */
 const versionAppli = () => (LIGNE_LOCALE.match(/v\d+/) || [""])[0];
 // v36 : écrit l'historique ; si le navigateur refuse (stockage plein, désactivé, nettoyé), le dit au lieu de répondre « enregistré ».
@@ -508,7 +509,7 @@ function renderDetail(){
     <p class="muted" style="margin:0 0 4px">Tireur : <b>${esc(tireurOf(s))}</b></p>
     <p class="muted" style="margin:0 0 10px">${esc(s.calibre||"")}${s.mun?` · ${esc(s.mun)}`:""}${s.pos?` · ${esc(s.pos)}`:""} · ${st.n} coups · ${st.total} pts (${fmt(st.dec,1)}) · ${st.x} X${s.v0?` · ${fmt(s.v0,0)} m/s${s.vsd?` (σ ${fmt(s.vsd,1)})`:""}`:""}${s.note?` · ${esc(s.note)}`:""}</p>
     <table class="disp"><thead><tr><th></th><th>mm</th><th>MOA</th><th>mrad</th></tr></thead><tbody>
-    ${/** @type {[string, number | undefined, number?][]} */ ([["PMI H",st.mx,1],["PMI V",st.my,1],["Écart-type H",st.sdx],["Écart-type V",st.sdy],["Écart-type radial",st.sdr],["Groupement",st.es]]).map(([l,v,sg])=>{const f=sg?sgn:fmt;return `<tr><td>${l}</td><td>${f(v,1)}</td><td>${f(st.toMoa(v),2)}</td><td>${f(st.toMrad(v),2)}</td></tr>`;}).join("")}
+    ${/** @type {[string, number | undefined, number?][]} */ ([["PMI H",st.mx,1],["PMI V",st.my,1],["Écart-type H",st.sdx],["Écart-type V",st.sdy],["Écart-type radial",st.sdr],["R50 · 50 % des coups",st.r50],["R90 · 90 % des coups",st.r90],["Groupement",st.es]]).map(([l,v,sg])=>{const f=sg?sgn:fmt;return `<tr><td>${l}</td><td>${f(v,1)}</td><td>${f(st.toMoa(v),2)}</td><td>${f(st.toMrad(v),2)}</td></tr>`;}).join("")}
     </tbody></table>
     ${st.sdrCI?`<p class="note">Fourchette 95 % de l'écart-type radial : ${fmt(st.sdrCI[0],1)}–${fmt(st.sdrCI[1],1)} mm.</p>`:""}
     <div id="dSer" hidden style="margin-top:10px"><table class="disp"><thead><tr><th>Série</th><th>Coups</th><th>Pts</th><th>Moy.</th><th><i class="sg">σ</i>R mm</th><th>PMI x</th><th>PMI y</th></tr></thead><tbody id="dSerBody"></tbody></table><div class="msg" id="dSerMsg"></div>
@@ -524,13 +525,15 @@ function renderDetail(){
       <div class="field full"><label for="eNote">Note</label><input id="eNote" value="${esc(s.note||"")}"></div>
       <div class="row full" style="grid-column:1/-1"><button class="btn primary" id="bInfoOk">Enregistrer les modifications</button><button class="btn ghost" id="bInfoNo">Annuler</button></div>
       <div class="msg full" id="infoMsg" style="grid-column:1/-1"></div></div>` : ""}
-    <div class="row" style="margin-top:12px">${editInfo ? "" : `<button class="btn" id="bInfo">Modifier les informations</button>`}${confirmDel
+    <div class="row" style="margin-top:12px">${editInfo ? "" : `<button class="btn" id="bInfo">Modifier les informations</button><button class="btn" id="bRapH">Rapport PDF</button>`}${confirmDel
       ? `<span>Supprimer définitivement cette séance ?</span><button class="btn danger" id="bDelYes">Supprimer</button><button class="btn ghost" id="bDelNo">Garder</button>`
       : `<button class="btn danger" id="bDel">Supprimer la séance</button>`}</div>
+    <div class="msg" id="rapHMsg"></div>
   </div></div>`;
   renderSeries(toPts(s.shots), s.shots.map(p=>p[2]||0), Number(s.caliberMm), Number(s.distanceM), $type("dSer", HTMLElement), $type("dSerBody", HTMLElement), $type("dSerMsg", HTMLElement), s.series);
   // munition, position, chronographe et note restent modifiables après l'enregistrement : une faute de saisie ne
   // demande pas de refaire la détection. Calibre, distance et impacts ne changent pas (ils fixent points et MOA).
+  const bRapH = $dyn("bRapH"); if (bRapH) bRapH.onclick = () => telechargeRapport(s, tireurOf(s), 0, $type("rapHMsg", HTMLElement));
   const bInfo = $dyn("bInfo"); if (bInfo) bInfo.onclick = () => { editInfo = true; confirmDel = false; renderDetail(); };
   const bInfoNo = $dyn("bInfoNo"); if (bInfoNo) bInfoNo.onclick = () => { editInfo = false; renderDetail(); };
   const bInfoOk = $dyn("bInfoOk"); if (bInfoOk) bInfoOk.onclick = async () => {
@@ -571,29 +574,55 @@ function renderDetail(){
 }
 
 function buildCSV(){
-  const head = ["date","arme","munition","position","v0_ms","sd_v0_ms","calibre","distance_m","coups","points","decimal","mouches","moy_coup","pmi_x_mm","pmi_y_mm","decalage_mm","sd_h_mm","sd_v_mm","sd_radial_mm","sd_radial_moa","sd_radial_mrad","rayon_moyen_mm","groupement_mm","coups_ecartes","groupement_sans_ecartes_mm","sd_radial_sans_ecartes_mm","note","impacts_mm","tireur"];
+  const head = ["date","arme","munition","position","v0_ms","sd_v0_ms","calibre","distance_m","coups","points","decimal","mouches","moy_coup","pmi_x_mm","pmi_y_mm","decalage_mm","sd_h_mm","sd_v_mm","sd_radial_mm","sd_radial_moa","sd_radial_mrad","rayon_moyen_mm","groupement_mm","coups_ecartes","groupement_sans_ecartes_mm","sd_radial_sans_ecartes_mm","note","impacts_mm","tireur","r50_mm","r90_mm"];
   /** @param {number | null | undefined} v */
   const n = v => v==null||!isFinite(v) ? "" : String(Math.round(v*100)/100).replace(".", ",");
   /** @param {unknown} v */
   const q = v => `"${String(v??"").replace(/"/g,'""')}"`;
   const rows = filtered().map(sessionStats).map(st => { const s = st.s;
-    return [s.date, q(s.arme), q(s.mun||""), q(s.pos||""), n(s.v0), n(s.vsd), q(s.calibre), s.distanceM, st.n, st.total, n(st.dec), st.x, n(st.avg), n(st.mx), n(st.my), n(st.off), n(st.sdx), n(st.sdy), n(st.sdr), n(st.toMoa(st.sdr)), n(st.toMrad(st.sdr)), n(st.mr), n(st.es), ...(()=>{const f=analyzeFliers(toPts(s.shots), Number(s.caliberMm), Number(s.distanceM), "droitier"); return f?[f.fliers.length, n(f.core.es), n(f.core.sdr)]:["","",""];})(), q(s.note), q(s.shots.map(p=>`${p[0]} ${p[1]} s${(p[2]||0)+1}`).join(" | ")), q(tireurOf(s))].join(";"); });
+    return [s.date, q(s.arme), q(s.mun||""), q(s.pos||""), n(s.v0), n(s.vsd), q(s.calibre), s.distanceM, st.n, st.total, n(st.dec), st.x, n(st.avg), n(st.mx), n(st.my), n(st.off), n(st.sdx), n(st.sdy), n(st.sdr), n(st.toMoa(st.sdr)), n(st.toMrad(st.sdr)), n(st.mr), n(st.es), ...(()=>{const f=analyzeFliers(toPts(s.shots), Number(s.caliberMm), Number(s.distanceM), "droitier"); return f?[f.fliers.length, n(f.core.es), n(f.core.sdr)]:["","",""];})(), q(s.note), q(s.shots.map(p=>`${p[0]} ${p[1]} s${(p[2]||0)+1}`).join(" | ")), q(tireurOf(s)), n(st.r50), n(st.r90)].join(";"); });
   return "﻿" + head.join(";") + "\n" + rows.join("\n");
 }
 // Enregistre un fichier : via Claude dans l'artifact, par un lien de téléchargement dans l'appli autonome
-/** @param {string} filename @param {string} data @param {string} mime */
+// v52 : `data` peut être binaire (rapport PDF) : il part alors toujours par un lien de téléchargement, le service « downloads »
+// de la page hébergée par Claude ne recevant que du texte.
+/** @param {string} filename @param {string | Uint8Array} data @param {string} mime @returns {Promise<boolean>} faux si rien n'a pu partir */
 async function saveFile(filename, data, mime){
+  if (typeof data !== "string"){
+    try { const url = URL.createObjectURL(new Blob([/** @type {Uint8Array<ArrayBuffer>} */ (data)], {type:mime})), a = document.createElement("a");
+      a.href = url; a.download = filename; document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(url), 4000); return true; } catch(e){ return false; }
+  }
   if (window.claude?.use){
     /** @type {{save(o: {filename: string, data: string}): Promise<unknown>} | null} */ let dl = null;
     try { const v = await window.claude.use("downloads");
       if (v && typeof v === "object" && typeof (/** @type {{save?: unknown}} */ (v)).save === "function") dl = /** @type {{save(o: {filename: string, data: string}): Promise<unknown>}} */ (v); } catch(e){}
-    if (dl){ try { await dl.save({filename, data}); $("exportArea").hidden = true; return; } catch(e){ if (codeErreur(e) === "declined") return; } }
+    if (dl){ try { await dl.save({filename, data}); $("exportArea").hidden = true; return true; } catch(e){ if (codeErreur(e) === "declined") return true; } }
   } else {
     try { const url = URL.createObjectURL(new Blob([data], {type:mime})), a = document.createElement("a");
-      a.href = url; a.download = filename; document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(url), 4000); return; } catch(e){}
+      a.href = url; a.download = filename; document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(url), 4000); return true; } catch(e){}
   }
   $("exportArea").hidden = false; $("exportTxt").value = data; $("exportTxt").select();
+  return true;
 }
+// ---------- rapport PDF d'une page (v52) ----------
+/** @param {SeanceSansId} s @param {string} tireur @param {number} nonLoc @param {HTMLElement} msg */
+async function telechargeRapport(s, tireur, nonLoc, msg){
+  msg.className = "msg"; msg.textContent = "Préparation du rapport…";
+  try {
+    const pdf = rapportPdf(s, {tireur, version: versionAppli(), nonLoc, couleur: serColor});
+    const ok = await saveFile(`rapport-c50-${s.date}.pdf`, pdf, "application/pdf");
+    msg.className = ok ? "msg ok" : "msg err";
+    msg.textContent = ok ? `Rapport PDF prêt (${Math.max(1, Math.round(pdf.length/1024))} Ko) : regarde dans les téléchargements du téléphone.` : "Le navigateur a refusé le téléchargement du rapport.";
+  } catch(e){ msg.className = "msg err"; msg.textContent = "Échec de la préparation du rapport."; }
+}
+$("bRapport").onclick = async () => {
+  if (occupe()) return;
+  if (lot && lot.k !== lot.items.length - 1) await lotShow(lot.items.length - 1);   // revue d'un lot : tous les impacts, comme Enregistrer
+  const doc = seanceCourante(), msg = $("rapMsg");
+  if (!doc){ msg.className = "msg err"; msg.textContent = "Aucun impact : rien à mettre dans le rapport."; return; }
+  const nS = nbCoups(), nCur = state.holes.filter(h => (h.s||0) === state.curSeries).length;
+  telechargeRapport(doc, tireurs[curTireur].nom, nS ? Math.max(0, nS - nCur) : 0, msg);
+};
 $("bExport").onclick = () => saveFile(`seances-c50-${today()}.csv`, buildCSV(), "text/csv");
 // v42 : les séances abîmées partent aussi dans la sauvegarde (champ abimees, ignoré par les versions précédentes).
 $("bBackup").onclick = () => saveFile(`pointage-c50-sauvegarde-${today()}.json`, JSON.stringify({app:"pointage-c50", v:1, tireurs, sessions: store.sessions,

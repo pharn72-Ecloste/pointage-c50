@@ -92,8 +92,23 @@ function computeStats(shots, cal, dist){
     out.sdx = Math.sqrt(sx/(n-1)); out.sdy = Math.sqrt(sy/(n-1));
     out.sdr = Math.hypot(out.sdx, out.sdy); out.mr = mr/n; out.es = es;
     out.sdrCI = n >= 3 ? sigmaCI(out.sdr, 2*(n-1)) : null;
+    const rr = rayons(shots, mx, my); out.r50 = rr.r50; out.r90 = rr.r90;
   }
   return out;   // v40 : toMrad et toMoa sont posés à la création (même calcul, l'objet est complet dès le départ)
+}
+
+// v52 : R50 et R90, rayons du plus petit cercle centré sur le PMI qui contient au moins 50 % et 90 % des centres d'impact
+// (le ⌈p·n⌉-ième rayon dans l'ordre croissant, sans interpolation : le cercle contient vraiment ces coups). Tant qu'il y a moins de
+// 10 coups, R90 est le rayon du coup le plus éloigné du PMI. Idée reprise de l'appli d'un camarade, calcul écrit ici.
+/**
+ * @param {Point[]} shots mm @param {number} mx @param {number} my PMI, mm
+ * @returns {{r50: number, r90: number}}
+ */
+function rayons(shots, mx, my){
+  const r = shots.map(p => Math.hypot(p.x - mx, p.y - my)).sort((a, b) => a - b), n = r.length;
+  /** @param {number} q */
+  const k = q => r[Math.min(n, Math.max(1, Math.ceil(q*n - 1e-9))) - 1];
+  return {r50: k(0.5), r90: k(0.9)};
 }
 
 // ---------- coups écartés (fliers) ----------
@@ -140,4 +155,4 @@ function analyzeFliers(shots, cal, dist, hand){
   return {cx, cy, sigma, lim, flags, fliers: fl, core: cs, all, axis};
 }
 
-export { DOUTE_MM, analyzeFliers, autreCote, computeStats, fourchette, scoreOf, scoreShot, sigmaCI, toPts };
+export { DOUTE_MM, analyzeFliers, autreCote, computeStats, fourchette, rayons, scoreOf, scoreShot, sigmaCI, toPts };

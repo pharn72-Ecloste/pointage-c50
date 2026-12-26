@@ -217,6 +217,8 @@ function endPtr(e){
   if (!gesture) return;
   if (gesture.type === "pinch"){ if (ptrs.size === 0) gesture = null; return; }
   const g = gesture; gesture = null;
+  // v52 : en mode Déplacer, un toucher sans glisser sur un cercle en pointillé confirme sa position
+  if (g.type === "hole" && !g.moved){ state.undo.pop(); const h = state.holes[g.i]; if (h && (h.est || h.split)) confirmeTrou(g.i); else refresh(); return; }
   if (g.type === "handle" || g.type === "hole"){ if (!g.moved) state.undo.pop(); refresh(); return; }
   if (g.type === "pan" && !g.moved){
     const q = toImg(p.x, p.y);
@@ -237,7 +239,7 @@ const HINTS = {
   calib: "<b>Calibrer :</b> fais glisser les 4 carrés jaunes sur le bord du visuel noir (haut, droite, bas, gauche). Les anneaux jaunes doivent recouvrir ceux de la cible.",
   add: "<b>Ajouter :</b> touche le centre d'un trou oublié. Pince ou molette pour zoomer, glisse pour te déplacer.",
   del: "<b>Supprimer :</b> touche un cercle bleu pour retirer une fausse détection.",
-  move: "<b>Déplacer :</b> fais glisser un cercle bleu pour le recentrer sur son trou.",
+  move: "<b>Déplacer :</b> fais glisser un cercle bleu pour le recentrer sur son trou. Touche un cercle en pointillé sans le faire glisser pour confirmer qu'il est bien sur un trou.",
   pick: "<b>Trou modèle :</b> touche l'intérieur d'un trou bien net. L'appli cherchera tous les trous qui laissent voir la même couleur. À n'utiliser que si la détection automatique se trompe."
 };
 /** @param {string} m */
@@ -641,9 +643,16 @@ function refresh(){
   // v43, score honnête : fourchette du total et coups à vérifier
   const fo = fourchette(shots, cal_mm, Math.max(0, miss)), sr = $("sRange"), db = $("douteBox");
   sr.hidden = fo.lo === fo.hi; sr.textContent = `entre ${fo.lo} et ${fo.hi}` + (fo.doutes.length ? ` · ${fo.doutes.length} coup${fo.doutes.length>1?"s":""} à vérifier` : "") + (miss > 0 ? ` · ${miss} non localisé${miss>1?"s":""}` : "");
-  db.hidden = !fo.doutes.length;
-  db.innerHTML = fo.doutes.length ? `<h3>À vérifier : bord à moins de ${fmt(DOUTE_MM,0)} mm d'un cordon</h3>` + fo.doutes.map(d => { const a = Math.min(d.pts, d.alt), b = Math.max(d.pts, d.alt);
-    return `<div class="drow"><span>Coup ${d.i+1}, série ${(state.holes[d.i]?.s||0)+1} · ${fmt(d.near,2)} mm du cordon ${a}/${b}, compté ${d.pts}</span><button class="voir" data-voir="${d.i}">Voir</button><button data-i="${d.i}" data-v="${a}" aria-label="Compter ${a}">${a}</button><button data-i="${d.i}" data-v="${b}" aria-label="Compter ${b}">${b}</button></div>`; }).join("") : "";
+  // v52 : cercles en pointillé (position estimée ou trou groupé découpé) : un toucher sur ✓ confirme la position (le cercle devient
+  // plein, comme après un déplacement), ✕ retire l'impact. Le coup compte déjà avant d'être confirmé : rien ne change au total.
+  const pt = pointilles();
+  db.hidden = !fo.doutes.length && !pt.length;
+  db.innerHTML = (fo.doutes.length ? `<h3>À vérifier : bord à moins de ${fmt(DOUTE_MM,0)} mm d'un cordon</h3>` + fo.doutes.map(d => { const a = Math.min(d.pts, d.alt), b = Math.max(d.pts, d.alt);
+    return `<div class="drow"><span>Coup ${d.i+1}, série ${(state.holes[d.i]?.s||0)+1} · ${fmt(d.near,2)} mm du cordon ${a}/${b}, compté ${d.pts}</span><button class="voir" data-voir="${d.i}">Voir</button><button data-i="${d.i}" data-v="${a}" aria-label="Compter ${a}">${a}</button><button data-i="${d.i}" data-v="${b}" aria-label="Compter ${b}">${b}</button></div>`; }).join("") : "")
+    + (pt.length ? `<h3>À confirmer : cercle${pt.length>1?"s":""} en pointillé</h3>` + pt.map(i => { const h = state.holes[i];
+      const pq = h.est && h.diff ? "placé où la cible s'est assombrie" : h.est ? "position estimée dans une déchirure" : "séparé d'un trou groupé";
+      return `<div class="drow"><span>Coup ${i+1}, série ${(h.s||0)+1} · ${pq}</span><button class="voir" data-voir="${i}" data-pt="1">Voir</button><button data-ok="${i}" aria-label="Confirmer la position du coup ${i+1}">✓</button><button data-del="${i}" aria-label="Retirer le coup ${i+1}">✕</button></div>`; }).join("")
+      + `<p class="note" style="margin:4px 0 0">✓ : le trou est bien là, le cercle devient plein. ✕ : ce n'est pas un trou. Mal placé : « Déplacer » puis fais-le glisser.</p>` : "");
   $("sDec").textContent = st.n ? fmt(st.dec,1) : "–";
   $("sAvg").textContent = st.n ? fmt(st.avg,2) : "–";
   $("sX").textContent = st.n ? String(st.x) : "–";
@@ -651,7 +660,7 @@ function refresh(){
   const rows = [
     ["PMI horizontal", st.mx, true], ["PMI vertical", st.my, true], ["Décalage PMI", st.off],
     ["Écart-type H", st.sdx], ["Écart-type V", st.sdy], ["Écart-type radial", st.sdr], ["↳ fourchette 95 %", st.sdrCI, false, true],
-    ["Rayon moyen", st.mr], ["Groupement", st.es]
+    ["Rayon moyen", st.mr], ["R50 · 50 % des coups", st.r50], ["R90 · 90 % des coups", st.r90], ["Groupement", st.es]
   ];
   $("dispBody").innerHTML = rows.map(([l,v,signed,ci]) => {
     if (ci){ const w = Array.isArray(v) ? v : null;
@@ -708,7 +717,7 @@ function refresh(){
   // v45 : une série de plus (photo suivante) : l'ajout à la main passe sur elle (restait sur la série 1 depuis la v28).
   // Une série de moins (photo annulée) : garde le choix s'il existe encore. La revue d'un lot choisit sa série après refresh.
   if (sel.options.length !== ns){ const plus = ns > sel.options.length; sel.innerHTML = Array.from({length:ns}, (_,k) => `<option value="${k}">série ${k+1}</option>`).join(""); sel.value = !plus && cur !== "" && +cur < ns ? cur : String(state.curSeries); }
-  $("bSave").disabled = st.n === 0;
+  $("bSave").disabled = st.n === 0; $("bRapport").disabled = st.n === 0;
   renderSeries(shots, state.holes.map(h=>h.s||0), cal_mm, dist, $("serCard"), $("serBody"), $("serMsg"), state.sample ? 0 : (state.curSeries||0) + 1);
   for (const f of apresRefresh) f();
 }
@@ -726,16 +735,25 @@ $("shotBody").addEventListener("click", e => {
 // v43 : coups à vérifier. « Voir » cadre la photo sur le coup et trace le cordon ; un chiffre fixe ses points (comme la jauge, h.o).
 $("douteBox").addEventListener("click", e => {
   const b = e.target instanceof Element ? e.target.closest("button") : null; if (!(b instanceof HTMLElement)) return;
-  if (b.dataset.voir != null) return montreCoup(Number(b.dataset.voir));
+  if (b.dataset.voir != null) return montreCoup(Number(b.dataset.voir), b.dataset.pt == null);
+  if (b.dataset.ok != null) return confirmeTrou(Number(b.dataset.ok));
+  if (b.dataset.del != null){ const i = Number(b.dataset.del); if (!state.holes[i]) return; pushUndo(); state.holes.splice(i, 1); state.cordonVu = 0; refresh(); return; }
   const h = state.holes[Number(b.dataset.i)]; if (!h || b.dataset.v == null) return;
   pushUndo(); h.o = Number(b.dataset.v); fit(); refresh();
 });
-/** @param {number} i */
-function montreCoup(i){
+/** v52 : indices des impacts dessinés en pointillé (position estimée, ou découpés dans un trou groupé) */
+const pointilles = () => state.holes.flatMap((h, i) => h.est || h.split ? [i] : []);
+/** v52 : confirme d'un toucher la position d'un impact en pointillé ; le cercle devient plein (comme après un déplacement). @param {number} i */
+function confirmeTrou(i){
+  const h = state.holes[i]; if (!h || !(h.est || h.split)) return;
+  pushUndo(); state.holes[i] = {...h, split:false, est:false, diff:false}; state.cordonVu = 0; refresh();
+}
+/** @param {number} i @param {boolean} [cordon] trace aussi le cordon le plus proche (coup près d'un cordon) */
+function montreCoup(i, cordon = true){
   const h = state.holes[i], cal = getCal(); if (!h || !cal || !state.img) return;
   fit();
   const m = imgToMm(cal, h.x, h.y), s = Math.hypot(m.x, m.y) - calMm()/2;
-  state.cordonVu = ZONE_W*Math.max(1, Math.round(s/ZONE_W));
+  state.cordonVu = cordon ? ZONE_W*Math.max(1, Math.round(s/ZONE_W)) : 0;
   const r = stage.getBoundingClientRect(), p = toScreen(h);
   state.view.ox += r.width/2 - p.x; state.view.oy += r.height/2 - p.y;
   zoomAt(4, r.width/2, r.height/2);
