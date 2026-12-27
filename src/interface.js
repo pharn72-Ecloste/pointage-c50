@@ -410,7 +410,8 @@ function loadFile(file, next){
 /** @typedef {Trou & {mm: Coup}} TrouMm  impact en px et en mm (revue d'un lot) */
 /**
  * @typedef {{file: File, coups: number, url?: string, cal?: CalCopie, doute?: boolean,
- *   ring?: {img: HTMLCanvasElement | null, rings: Float32Array | null, th: number} | null, found?: number}} PhotoLot
+ *   ring?: {img: HTMLCanvasElement | null, rings: Float32Array | null, th: number} | null, found?: number,
+ *   avis?: {x: number, y: number, c: number}[]}} PhotoLot   avis (v54) : trous peut-être oubliés du second avis, en mm
  */
 /** @type {{items: PhotoLot[], k: number, master: TrouMm[], hidden: TrouMm[], running?: boolean} | null} */
 let lot = null;
@@ -497,6 +498,9 @@ $("lotGo").onclick = async () => {
 function lotStash(){
   const cal = getCal(); if (!lot || !cal) return;
   lot.items[lot.k].cal = calCopy();
+  // v54 : les trous peut-être oubliés du second avis suivent la série, comme les douteux (marqués sur les impacts) ; sans cela
+  // ils disparaissaient après ◀ ▶ (redécodée, la photo est un nouvel objet) alors que les douteux restaient
+  lot.items[lot.k].avis = state.avisImg === state.img ? (state.avisOublis || []).map(o => ({...imgToMm(cal, o.x, o.y), c: o.c})) : [];
   lot.master = state.holes.map(h => ({...h, mm: imgToMm(cal, h.x, h.y)})).concat(lot.hidden);
 }
 /** Affiche la série k d'un lot sur sa photo. @param {number} k */
@@ -514,6 +518,7 @@ async function lotShow(k){
     // calage recalé au lieu du calage brut, et la rotation s'égarait (23/10 : 3,22° au lieu de 2,86°).
     state.ringRef = it.ring ? {...it.ring, img: c} : null;
     const cal = getCal(); if (!cal) throw new Error("Calage absent");
+    state.avisOublis = (it.avis || []).map(o => ({...mmToImg(cal, o.x, o.y), c: o.c})); state.avisImg = c; fermeAvis();   // v54
     /** @param {TrouMm} h @returns {Trou} */
     const toImg = h => { const p = mmToImg(cal, h.mm.x, h.mm.y), {mm, ...reste} = h; return {...reste, x: p.x, y: p.y}; };
     state.holes = l.master.filter(h => (h.s||0) <= k).map(toImg);
@@ -672,16 +677,16 @@ function refresh(){
   sr.hidden = fo.lo === fo.hi; sr.textContent = `entre ${fo.lo} et ${fo.hi}` + (fo.doutes.length ? ` · ${fo.doutes.length} coup${fo.doutes.length>1?"s":""} à vérifier` : "") + (miss > 0 ? ` · ${miss} non localisé${miss>1?"s":""}` : "");
   // v52 : cercles en pointillé (position estimée ou trou groupé découpé) : un toucher sur ✓ confirme la position (le cercle devient
   // plein, comme après un déplacement), ✕ retire l'impact. Le coup compte déjà avant d'être confirmé : rien ne change au total.
-  const pt = pointilles(), av = avisEnAttente();
+  const pt = pointilles().filter(i => !state.holes[i].avis), av = avisEnAttente();   // v54 : un coup en attente du second avis n'a qu'une ligne, la sienne
   db.hidden = !fo.doutes.length && !pt.length && !av.length;
   db.innerHTML = (fo.doutes.length ? `<h3>À vérifier : bord à moins de ${fmt(DOUTE_MM,0)} mm d'un cordon</h3>` + fo.doutes.map(d => { const a = Math.min(d.pts, d.alt), b = Math.max(d.pts, d.alt);
     return `<div class="drow"><span>Coup ${d.i+1}, série ${(state.holes[d.i]?.s||0)+1} · ${fmt(d.near,2)} mm du cordon ${a}/${b}, compté ${d.pts}</span><button class="voir" data-voir="${d.i}">Voir</button><button data-i="${d.i}" data-v="${a}" aria-label="Compter ${a}">${a}</button><button data-i="${d.i}" data-v="${b}" aria-label="Compter ${b}">${b}</button></div>`; }).join("") : "")
     + (pt.length ? `<h3>À confirmer : cercle${pt.length>1?"s":""} en pointillé</h3>` + pt.map(i => { const h = state.holes[i];
-      const pq = h.est && h.diff ? "placé où la cible s'est assombrie" : h.est ? "position estimée dans une déchirure" : "séparé d'un trou groupé";
+      const pq = pqTexte(h);
       return `<div class="drow"><span>Coup ${i+1}, série ${(h.s||0)+1} · ${pq}</span><button class="voir" data-voir="${i}" data-pt="1">Voir</button><button data-ok="${i}" aria-label="Confirmer la position du coup ${i+1}">✓</button><button data-del="${i}" aria-label="Retirer le coup ${i+1}">✕</button></div>`; }).join("")
       + `<p class="note" style="margin:4px 0 0">✓ : le trou est bien là, le cercle devient plein. ✕ : ce n'est pas un trou. Mal placé : « Déplacer » puis fais-le glisser.</p>` : "")
     + (av.length ? `<h3>Second avis : ${av.length} à examiner</h3>` + av.map(a => { const q = avisQuestion(a), id = a.t === "oubli" ? `o${a.j}` : `t${a.i}`;
-      return `<div class="drow"><span><b style="color:${AVIS_C[avisGenre(a)]}">${AVIS_SIGNE[avisGenre(a)]}</b> ${q.titre}</span><button class="voir" data-avis-voir="${id}">Voir</button><button class="oui" data-avis-oui="${id}" aria-label="Oui, ${q.oui}">Oui</button><button class="non" data-avis-non="${id}" aria-label="Non, ${q.non}">Non</button></div>`; }).join("")
+      return `<div class="drow"><span><b style="color:${AVIS_C[avisGenre(a)]}">${AVIS_SIGNE[avisGenre(a)]}</b> ${q.titre}${a.t === "trou" && (state.holes[a.i]?.split || state.holes[a.i]?.est) ? ` · ${pqTexte(state.holes[a.i])}` : ""}</span><button class="voir" data-avis-voir="${id}">Voir</button><button class="oui" data-avis-oui="${id}" aria-label="Oui, ${q.oui}">Oui</button><button class="non" data-avis-non="${id}" aria-label="Non, ${q.non}">Non</button></div>`; }).join("")
       + `<p class="note" style="margin:4px 0 0">Rien n'est ajouté, retiré ni déplacé sans ta réponse. Le score reste celui de l'appli tant que tu n'as pas répondu : un trou peut-être oublié n'est pas compté, un trou douteux l'est.</p>` : "");
   $("sDec").textContent = st.n ? fmt(st.dec,1) : "–";
   $("sAvg").textContent = st.n ? fmt(st.avg,2) : "–";
@@ -777,10 +782,13 @@ $("douteBox").addEventListener("click", e => {
 });
 /** v52 : indices des impacts dessinés en pointillé (position estimée, ou découpés dans un trou groupé) */
 const pointilles = () => state.holes.flatMap((h, i) => h.est || h.split ? [i] : []);
+/** v54 : nature d'un cercle en pointillé, en clair. @param {Trou} h */
+const pqTexte = h => h.est && h.diff ? "placé où la cible s'est assombrie" : h.est ? "position estimée dans une déchirure" : "séparé d'un trou groupé";
 /** v52 : confirme d'un toucher la position d'un impact en pointillé ; le cercle devient plein (comme après un déplacement). @param {number} i */
 function confirmeTrou(i){
   const h = state.holes[i]; if (!h || !(h.est || h.split)) return;
-  pushUndo(); state.holes[i] = {...h, split:false, est:false, diff:false}; state.cordonVu = 0; refresh();
+  // v54 : confirmer la position répond aussi au second avis s'il doutait de ce coup (garder, laisser où il est)
+  pushUndo(); state.holes[i] = {...h, split:false, est:false, diff:false, avis: undefined, vers: undefined}; state.cordonVu = 0; fermeAvis(); refresh();
 }
 /** @param {number} i @param {boolean} [cordon] trace aussi le cordon le plus proche (coup près d'un cordon) */
 function montreCoup(i, cordon = true){
@@ -832,9 +840,10 @@ const avisPoint = a => a.t === "oubli" ? (state.avisOublis || [])[a.j] || null :
 /** @param {AvisRef} a */
 function avisQuestion(a){
   const g = avisGenre(a), n = a.t === "trou" ? a.i + 1 : 0;
+  const t = a.t === "trou" ? state.holes[a.i] : undefined, aussi = t && (t.split || t.est) ? " Le cercle est aussi en pointillé : ta réponse vaut pour les deux." : "";   // v54
   if (g === "oubli") return {titre: "Trou peut-être oublié", question: "Le second avis voit ici un trou que l'appli n'a pas compté. Est-ce un impact ?", oui: "ajouter", non: "ignorer"};
-  if (g === "doute") return {titre: `Coup ${n}, douteux`, question: `Le second avis ne voit pas de trou sous le coup ${n}. Est-ce bien un impact ?`, oui: "garder", non: "retirer"};
-  return {titre: `Coup ${n}, à recentrer`, question: `Le second avis place le coup ${n} un peu à côté, au bout de la flèche. Le déplacer ?`, oui: "déplacer", non: "laisser"};
+  if (g === "doute") return {titre: `Coup ${n}, douteux`, question: `Le second avis ne voit pas de trou sous le coup ${n}. Est-ce bien un impact ?${aussi}`, oui: "garder", non: "retirer"};
+  return {titre: `Coup ${n}, à recentrer`, question: `Le second avis place le coup ${n} un peu à côté, au bout de la flèche. Le déplacer ?${aussi}`, oui: "déplacer", non: "laisser"};
 }
 /** Proposition sous le doigt (repère écran), ou null. @param {Point} p @returns {AvisRef | null} */
 function avisPres(p){
@@ -866,9 +875,11 @@ function repondAvis(a, oui){
   } else {
     const h = state.holes[a.i]; if (!h || !h.avis) return;
     pushUndo();
-    if (h.avis === "doute"){ if (oui) state.holes[a.i] = {...h, avis: undefined, vers: undefined}; else state.holes.splice(a.i, 1); }
-    else state.holes[a.i] = oui && h.vers ? {...h, x: h.vers.x, y: h.vers.y, avis: undefined, vers: undefined, split: false, est: false, diff: false, manual: true}
-      : {...h, avis: undefined, vers: undefined};
+    // v54 : une seule réponse suffit. Pour un coup aussi en pointillé (séparé d'un trou groupé, ou position estimée), garder le
+    // coup ou le laisser où il est confirme aussi sa position, comme ✓ (13/12 : coups 5, 8, 10 et 11 demandaient deux réponses)
+    const vu = {avis: undefined, vers: undefined, split: false, est: false, diff: false};
+    if (h.avis === "doute"){ if (oui) state.holes[a.i] = {...h, ...vu}; else state.holes.splice(a.i, 1); }
+    else state.holes[a.i] = oui && h.vers ? {...h, ...vu, x: h.vers.x, y: h.vers.y, manual: true} : {...h, ...vu};
   }
   state.cordonVu = 0; refresh();
 }

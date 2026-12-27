@@ -53,8 +53,8 @@ puis propose la fusion.
 
 À chaque livraison :
 
-1. Incrémente le numéro de version affiché sous le titre : cherche `· v53` dans `src/historique.js`.
-2. Incrémente le nom du cache dans `sw.js` (`pointage-c50-v53`). Un test vérifie que les deux numéros sont égaux.
+1. Incrémente le numéro de version affiché sous le titre : cherche `· v54` dans `src/historique.js`.
+2. Incrémente le nom du cache dans `sw.js` (`pointage-c50-v54`). Un test vérifie que les deux numéros sont égaux.
 3. Dis à l'utilisateur quel numéro il doit lire sur son téléphone pour confirmer la mise à jour.
 
 Les séances sont stockées dans le `localStorage` du téléphone (`c50_seances`, `c50_settings`,
@@ -375,6 +375,11 @@ réécrire la référence pour faire passer un test, c'est perdre le garde-fou.
   canvas réutilisés). Premier usage : environ 49 Mo à télécharger avec du réseau. GitHub Pages n'est pas isolé (cross-origin) : un
   seul cœur. Le modèle a vu les séances d'entraînement : ses chiffres sur ces photos-là sont optimistes. Jamais essayé au stand ni dans
   l'appli sur le S21 : à confirmer par l'utilisateur.
+  v54 (deux restes du contrôle de la v53) : un coup à la fois en pointillé et douteux ou à recentrer n'a plus qu'une ligne, dans
+  « Second avis », et une seule réponse : garder le coup, le déplacer ou le laisser où il est confirme aussi sa position (13/12 :
+  coups 5, 8, 10 et 11) ; ✓ sur un tel coup répond aussi au second avis. En revue de lot, les trous peut-être oubliés sont gardés
+  en mm avec leur série (`PhotoLot.avis`) et reviennent après ◀ ▶ (reproduit en v53 sur le 11/12 : 3 propositions, 2 après le
+  retour). Détection et score inchangés.
 
 ## À ne jamais faire
 
