@@ -252,8 +252,9 @@ test("barre Stand (v44) : score en bas d'écran, coups en − / +, écran allum�
   if (liste){ await page.focus(liste); assert.ok(await page.isVisible("#standBar")); await page.locator(liste).blur(); }
   const photo = (/** @type {number} */ i) => path.join(RACINE, "tests", "photos", `2026-11-20_photo${i}.jpg`);
   const serie = (/** @type {number} */ n) => page.waitForFunction(k => {
-    const e = /** @type {{ curSeries: number, holes: { s?: number }[] } | undefined} */ (window.__c50?.state);
-    return !!e && e.curSeries === k && e.holes.filter(h => (h.s || 0) === k).length >= 5;
+    // !sample : l'exemple du démarrage a déjà 12 trous en série 0 ; sans cette condition, la série 0 passait pour vue avant la photo
+    const e = /** @type {{ curSeries: number, sample?: boolean, holes: { s?: number }[] } | undefined} */ (window.__c50?.state);
+    return !!e && !e.sample && e.curSeries === k && e.holes.filter(h => (h.s || 0) === k).length >= 5;
   }, n, { timeout: PRET_MS });
   await page.fill("#fShots", "5"); await page.locator("#fShots").blur();
   await page.setInputFiles("#fileCam", photo(1)); await serie(0);
@@ -288,7 +289,9 @@ test("barre Stand (v44) : score en bas d'écran, coups en − / +, écran allum�
   assert.equal(h.length, 1);
   assert.equal(h[0].shots.length, 15); assert.equal(h[0].series, 3);
   assert.equal(await page.evaluate(() => localStorage.getItem("c50_brouillon")), null);
-  // une séance enregistrée n'est pas reprise une deuxième fois
+  // une séance enregistrée n'est pas reprise une deuxième fois (« Coups » est vide après le rechargement : sans lui, la photo 1
+  // n'a que 4 trous détectés, et le test passait sur les 12 trous de l'exemple)
+  await page.fill("#fShots", "5"); await page.locator("#fShots").blur();
   await page.setInputFiles("#fileCam", photo(1)); await serie(0);
   await page.waitForFunction(() => !!localStorage.getItem("c50_brouillon"));
   await page.tap("#stSave");
@@ -324,8 +327,9 @@ async function telephone(init) {
 const photo20 = (/** @type {number} */ i) => path.join(RACINE, "tests", "photos", `2026-11-20_photo${i}.jpg`);
 /** Attend la série k (0 = première) avec au moins 5 impacts. @param {import("playwright").Page} page @param {number} k */
 const serieVue = (page, k) => page.waitForFunction(n => {
-  const e = /** @type {{ curSeries: number, holes: { s?: number }[] } | undefined} */ (window.__c50?.state);
-  return !!e && e.curSeries === n && e.holes.filter(h => (h.s || 0) === n).length >= 5;
+  // !sample : l'exemple du démarrage a déjà 12 trous en série 0 (voir la barre Stand)
+  const e = /** @type {{ curSeries: number, sample?: boolean, holes: { s?: number }[] } | undefined} */ (window.__c50?.state);
+  return !!e && !e.sample && e.curSeries === n && e.holes.filter(h => (h.s || 0) === n).length >= 5;
 }, k, { timeout: PRET_MS });
 /** @param {import("playwright").Page} page @returns {Promise<{ id: string, tireur?: string, shots: unknown[], series: number }[]>} */
 const historique = page => page.evaluate(() => JSON.parse(localStorage.getItem("c50_seances") || "[]"));
