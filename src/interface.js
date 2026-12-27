@@ -1,7 +1,7 @@
 // @ts-check
 // Pointage C50 : module « interface ». Code sorti tel quel de index.html en v38 (modules natifs, sans compilation).
 import { $, R_BLACK, R_X, ZONE_W, avecDelai, calMm, clicVal, ctx2d, distM, fmt, msgErreur, nbCoups, sgn, state } from "./commun.js";
-import { DOUTE_MM, analyzeFliers, computeStats, fourchette, scoreOf, scoreShot } from "./score.js";
+import { DOUTE_MM, analyzeFliers, computeStats, fourchette, partHausse, scoreOf, scoreShot } from "./score.js";
 import { calibrate, getCal, imgToMm, mmToImg, rgbHSV } from "./calage.js";
 import { detectAndMerge, detectHoles, prepareNextSeries, serColor } from "./detection.js";
 import { alignToPrev, diffRefine } from "./series.js";
@@ -713,18 +713,11 @@ function refresh(){
     const cv_ = clicVal() ?? 0, unit = $("fUnit").value;
     /** @param {number} v */
     const ang = v => unit==="moa" ? st.toMoa(v) : st.toMrad(v);
-    // un décalage inférieur à 2 erreurs-types n'est pas distinguable du hasard
-    /** @param {number} m @param {number | undefined} sd */
-    const signif = (m, sd) => base.n >= 3 && sd ? Math.abs(m) > 2*sd/Math.sqrt(base.n) : true;
-    /** @param {number | undefined} v0 @param {number | undefined} sd @param {string} pos @param {string} neg */
-    const part = (v0, sd, pos, neg) => { const v = v0 ?? NaN;
-      if (!signif(v, sd)) return `pas de correction ${pos==="à droite"?"horizontale":"verticale"} (${fmt(Math.abs(v),0)} mm, dans le bruit)`;
-      const dir = v>0 ? neg : pos, mm = Math.abs(v);
-      let t = `${fmt(mm,0)} mm ${dir}`;
-      if (cv_ > 0 && dist > 0) t += ` · <b>${Math.round(Math.abs(ang(v) ?? 0)/cv_)} clics</b>`;
-      return t;
-    };
-    corr.innerHTML = `Réglage de la hausse${faC && faC.fliers.length ? ` (calculé sans ${faC.fliers.length>1?"les "+faC.fliers.length+" coups écartés":"le coup écarté"})` : ""} : ${part(base.mx, base.sdx, "à droite","à gauche")}, ${part(base.my, base.sdy, "vers le haut","vers le bas")}.`;
+    // un décalage inférieur à 2 erreurs-types n'est pas distinguable du hasard (partHausse, commune au nuage cumulé depuis la v56)
+    /** @param {number | undefined} v0 @param {number | undefined} sd @param {boolean} horiz */
+    const part = (v0, sd, horiz) => { const v = v0 ?? NaN;
+      return partHausse(v, base.n >= 3 && sd ? sd/Math.sqrt(base.n) : null, horiz, cv_ > 0 && dist > 0 ? Math.round(Math.abs(ang(v) ?? 0)/cv_) : null); };
+    corr.innerHTML = `Réglage de la hausse${faC && faC.fliers.length ? ` (calculé sans ${faC.fliers.length>1?"les "+faC.fliers.length+" coups écartés":"le coup écarté"})` : ""} : ${part(base.mx, base.sdx, true)}, ${part(base.my, base.sdy, false)}.`;
     corr.hidden = false;
   } else corr.hidden = true;
   const fa = analyzeFliers(shots, cal_mm, dist, $("fHand").value);

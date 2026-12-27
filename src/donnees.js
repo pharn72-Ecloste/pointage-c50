@@ -92,6 +92,7 @@ function armeLue(a, absents = false){
     dist: fini(r.dist) || typeof r.dist === "string" ? r.dist : ""};
   if (!absents || "click" in r) o.click = clicLu(r.click); else delete o.click;
   if (!absents || "unit" in r) o.unit = r.unit === "moa" ? "moa" : "mrad"; else delete o.unit;
+  if ("hausse" in o && !(typeof o.hausse === "string" && /^\d{4}-\d{2}-\d{2}$/.test(o.hausse))) delete o.hausse;   // v56 : date du dernier réglage
   return o;
 }
 /**

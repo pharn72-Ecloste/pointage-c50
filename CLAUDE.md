@@ -53,8 +53,8 @@ puis propose la fusion.
 
 À chaque livraison :
 
-1. Incrémente le numéro de version affiché sous le titre : cherche `· v55` dans `src/historique.js`.
-2. Incrémente le nom du cache dans `sw.js` (`pointage-c50-v55`). Un test vérifie que les deux numéros sont égaux.
+1. Incrémente le numéro de version affiché sous le titre : cherche `· v56` dans `src/historique.js`.
+2. Incrémente le nom du cache dans `sw.js` (`pointage-c50-v56`). Un test vérifie que les deux numéros sont égaux.
 3. Dis à l'utilisateur quel numéro il doit lire sur son téléphone pour confirmer la mise à jour.
 
 Les séances sont stockées dans le `localStorage` du téléphone (`c50_seances`, `c50_settings`,
@@ -389,6 +389,14 @@ réécrire la référence pour faire passer un test, c'est perdre le garde-fou.
   « Compter dans le nuage » sur chaque séance : décochée, la séance porte `horsNuage: true` (champ facultatif ; absent, donc toute
   séance d'avant la v55, elle compte ; `nettoieSeance` ne garde que `true`). Munitions différentes seulement signalées. Les coups
   non localisés ne sont pas enregistrés, donc absents du nuage. Vérifié dans Chromium à 360 px, pas encore sur le S21.
+  v56 (demande de l'utilisateur) : « Réglage de la hausse » sous le nuage, même règle et mêmes mots que l'onglet Analyse
+  (`partHausse`, `src/score.js`) : coups écartés retirés, correction seulement au-delà de 2 erreurs-types. Propre au cumul : erreur-type
+  = la plus grande de celle des coups (σ/√n) et de celle des PMI de séance (écart-type entre séances / √k, dès 2 séances), car les coups
+  d'une même séance se ressemblent ; sur le X-Five à 25 m (banc), PMI −17 mm, erreur-type 5 mm par les coups mais 14 mm entre
+  séances : « dans le bruit ». Clic : celui de l'arme dans la liste du tireur, sinon de la séance la plus récente qui en porte un,
+  sinon pas de clics (aucune valeur supposée). « Hausse réglée le » : date notée par l'utilisateur sur l'arme (`hausse`, AAAA-MM-JJ,
+  champ facultatif de `c50_tireurs`, relu par `armeLue`) ; le conseil ne prend que les séances de ce jour ou après, la liste les marque
+  « avant le réglage ». L'appli ne devine pas cette date. Les séances à la longue-vue mal cadrées ne sont pas repérées : à décocher.
 
 ## À ne jamais faire
 

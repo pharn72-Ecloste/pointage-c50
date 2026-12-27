@@ -869,6 +869,20 @@ Sur les vraies séances du X-Five à 25 m (11/10, 01/11, 06/11, 15/11 ; trois à
 R50 51,3 mm, R90 108,4 mm. Écart-type radial de l'appli (√(σH² + σV²)) : 69,8 mm ; la maquette affichait 49,4 mm, calculé à tort
 avec √((σH² + σV²)/2). Détection, score et format des séances inchangés (un champ facultatif ajouté).
 
+## v56 (27/12/2026) : conseil de réglage de la hausse sous le nuage cumulé
+
+Demande de l'utilisateur : un conseil de hausse tiré de l'historique cumulé, par arme. Même règle que l'onglet Analyse, mise en
+commun (`partHausse`), pour que les deux écrans ne se contredisent pas sur les mêmes coups. Quatre points propres au cumul :
+- Hausse réglée entre deux séances : l'utilisateur l'a fait une fois sur le X-Five, « fin octobre », date oubliée ; jamais sur le
+  X-Carry. L'appli ne peut pas le savoir : date « Hausse réglée le » par arme, le conseil ne compte que les séances depuis.
+  Hypothèse sur les séances du banc (4 seulement, le téléphone en a d'autres) : PMI vertical −32 mm le 11/10, puis −26, +6 et
+  +42 mm les 01/11, 06/11 et 15/11 ; compatible avec un réglage entre le 11/10 et le 06/11, sans le prouver.
+- Coups d'une séance corrélés : erreur-type entre séances (PMI de séance) prise si elle dépasse celle des coups. X-Five à 25 m :
+  PMI H −17,4 mm, 5,3 mm par les coups (le conseil aurait dit « 17 mm à droite »), 14,2 mm entre séances (PMI H de −34 à +31) :
+  « dans le bruit ». X-Carry à 15 m : PMI H +7,6 mm, 3,2 et 3,6 mm : « 8 mm à gauche ».
+- Séances à la longue-vue mal cadrées (15/11) : rien dans la séance ne le dit ; la case « Compter dans le nuage » les retire.
+- Valeur du clic : celle de l'arme (organes de visée actuels), sinon celle de la séance la plus récente qui en porte une.
+
 ## Pistes d'évolution
 
 L'utilisateur a dit avoir des idées d'évolution sans les avoir encore détaillées : demande-les lui avant de

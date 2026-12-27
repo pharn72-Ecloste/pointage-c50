@@ -999,3 +999,36 @@ test("v55 : flèches ◀ ▶ entre les séances du filtre, nuage cumulé d'une s
   assert.deepEqual(erreurs, []);
   await contexte.close();
 });
+
+test("v56 : réglage de la hausse sous le nuage, mêmes mots que l'onglet Analyse ; date du dernier réglage notée sur l'arme", async () => {
+  const { contexte, page, erreurs } = await ouvrir();
+  const v = (/** @type {string} */ d) => JSON.parse(fs.readFileSync(path.join(__dirname, `verite-${d}.json`), "utf8")).shots;
+  const seances = [
+    { id: "a1", date: "2026-10-11", arme: "P320 X-Five Legion", caliberMm: 9, distanceM: 25, series: 5, shots: v("2026-10-11") },
+    { id: "a2", date: "2026-11-06", arme: "P320 X-Five Legion", caliberMm: 9, distanceM: 25, series: 30, shots: v("2026-11-06") },
+    { id: "a3", date: "2026-11-15", arme: "P320 X-Five Legion", caliberMm: 9, distanceM: 25, series: 9, shots: v("2026-11-15") } ];
+  const f = path.join(TMP, "hausse.json");
+  fs.writeFileSync(f, JSON.stringify({ app: "pointage-c50", v: 1, sessions: seances }));
+  await page.setInputFiles("#fRestore", f);
+  await page.waitForFunction(() => (document.getElementById("restoreMsg")?.textContent || "").length > 0);
+  await page.click("#tab-hi");
+  await page.click("#hVueN");
+  const corr = () => page.textContent("#detail .corr");
+  assert.match(await corr() || "", /^Réglage de la hausse sur ces 3 séances.* : (pas de correction horizontale \(\d+ mm, dans le bruit\)|\d+ mm à (droite|gauche)), /);
+  assert.match(await page.textContent("#detail .corr + .note") || "", /Indique la valeur d'un clic/);   // aucune valeur de clic supposée
+  // date du réglage : seules les séances de ce jour ou après comptent, la date est gardée sur l'arme
+  await page.fill("#nHausse", "2026-11-01");
+  assert.match(await corr() || "", /^Réglage de la hausse sur les 2 séances depuis le réglage du 01\/11\/2026/);
+  const tir = await page.evaluate(() => JSON.parse(localStorage.getItem("c50_tireurs") || "[]"));
+  assert.equal(tir[0].armes.find((/** @type {{arme: string}} */ a) => a.arme === "P320 X-Five Legion").hausse, "2026-11-01");
+  await page.fill("#nHausse", "2026-12-01");
+  assert.match(await corr() || "", /aucune séance comptée depuis le réglage du 01\/12\/2026/);
+  await page.click("#nHausseX");
+  assert.match(await corr() || "", /sur ces 3 séances/);
+  // valeur d'un clic notée sur l'arme : nombre de clics affiché
+  await page.evaluate(() => { const t = JSON.parse(localStorage.getItem("c50_tireurs") || "[]"); t[0].armes.find((/** @type {{arme: string}} */ a) => a.arme === "P320 X-Five Legion").click = 0.1; localStorage.setItem("c50_tireurs", JSON.stringify(t)); });
+  await page.reload(); await appliPrete(page); await page.click("#tab-hi"); await page.click("#hVueN");
+  assert.match(await page.textContent("#detail .corr + .note") || "", /Clic de 0,10 mrad \(réglage de l'arme\)/);
+  assert.deepEqual(erreurs, []);
+  await contexte.close();
+});

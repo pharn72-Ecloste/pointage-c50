@@ -96,3 +96,12 @@ test("fourchette : un coup loin de tout cordon ne change rien", () => {
   const f = fourchette([{x: 0, y: 40}], 9, 0);   // bord à 35,5 mm : 9, à 10,5 mm du cordon
   assert.equal(f.lo, f.hi); assert.equal(f.doutes.length, 0);
 });
+
+import { partHausse } from "../../src/score.js";
+test("v56 : réglage de la hausse, mêmes mots dans l'onglet Analyse et sous le nuage", () => {
+  assert.equal(partHausse(-18.5, 5, true, null), "19 mm à droite");                    // PMI à gauche : corriger vers la droite
+  assert.equal(partHausse(12, 4, false, 3), "12 mm vers le bas · <b>3 clics</b>");
+  assert.equal(partHausse(-2.5, 6, false, 1), "pas de correction verticale (3 mm, dans le bruit)");
+  assert.equal(partHausse(8, 4, true, null), "pas de correction horizontale (8 mm, dans le bruit)");   // pile 2 erreurs-types : bruit
+  assert.equal(partHausse(8, null, true, null), "8 mm à gauche");                       // trop peu de coups : pas de test
+});
