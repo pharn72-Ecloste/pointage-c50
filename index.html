@@ -176,6 +176,31 @@ table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
 .detail{display:grid;grid-template-columns:280px minmax(0,1fr);gap:16px;padding:14px;border-top:1px solid var(--line)}
 @media (max-width:720px){.detail{grid-template-columns:minmax(0,1fr)}}
 .detail svg{width:100%;max-width:320px;height:auto;display:block}
+/* v55 : flèches entre séances et nuage cumulé (historique) */
+.hvue{display:flex;margin:12px 14px 0}
+.hvue button{flex:1;min-height:44px;font-size:14px;font-weight:600}
+.hnav{display:flex;align-items:center;gap:8px;max-width:320px;margin-bottom:8px}
+.hnav .arr{width:52px;height:52px;border-radius:10px;border:1px solid var(--line-2);background:var(--surface-2);font-size:22px;font-weight:700;cursor:pointer;flex:none}
+.hnav .arr:disabled{opacity:.3;cursor:default}
+.hnav .lab{flex:1;text-align:center;line-height:1.25;min-width:0}
+.hnav .lab b{font-family:var(--display);font-size:20px;letter-spacing:.04em;display:block}
+.hnav .lab span{font:500 12px var(--mono);color:var(--muted)}
+.hplot{touch-action:pan-y}
+.nuage{padding:14px;border-top:1px solid var(--line);margin-top:12px}
+.nuage .nchips{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:10px}
+.nuage .nchips .chip{min-height:40px;padding:8px 12px;font-size:13px}
+.nuage .hsum{padding:0;margin:8px 0;grid-template-columns:repeat(3,minmax(0,1fr))}
+.nuage svg{width:100%;max-width:420px;height:auto;display:block;border-radius:8px}
+.nleg{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12px;color:var(--ink-2);margin:6px 0}
+.nleg i{display:inline-block;width:18px;height:0;border-top:2px solid #FF6B2C;vertical-align:middle;margin-right:4px}
+.nleg i.d{border-top-style:dashed}
+.nopt{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--ink-2);margin:6px 0}
+.nopt input,.nrow input{width:22px;height:22px;accent-color:var(--accent);flex:none}
+.nrow{display:flex;align-items:center;gap:10px;padding:8px 0;border-top:1px solid var(--line);font-size:13px;cursor:pointer}
+.nrow .n{margin-left:auto;color:var(--muted);font-family:var(--mono);flex:none}
+.nrow.off{opacity:.5}
+.ntag{font-size:11px;border:1px solid var(--line-2);border-radius:999px;padding:0 6px;color:var(--ink-2)}
+.nwarn .chip{display:block;width:100%;text-align:left;margin-top:8px;min-height:44px;padding:8px 12px;font-size:13px}
 .empty{padding:28px 14px;text-align:center;color:var(--muted)}
 .exportbox{width:100%;height:140px;font:12px var(--mono);border:1px solid var(--line-2);border-radius:6px;padding:8px;background:var(--surface-2);color:var(--ink)}
 .sw{display:inline-block;width:12px;height:12px;border-radius:3px;border:1px solid var(--line-2);background:transparent}
@@ -509,6 +534,7 @@ table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
       <div class="tablewrap">
         <table class="hist"><thead><tr><th>Date</th><th>Arme</th><th>Munition</th><th>Dist.</th><th>Coups</th><th>Points</th><th>Moy.</th><th><i class="sg">σ</i>H mm</th><th><i class="sg">σ</i>V mm</th><th><i class="sg">σ</i>R mm</th><th><i class="sg">σ</i>R MOA</th><th>PMI mm</th><th>Écartés</th></tr></thead><tbody id="histBody"></tbody></table>
       </div>
+      <div class="seg hvue" role="group" aria-label="Affichage sous le tableau"><button id="hVueS" aria-pressed="true">Une séance</button><button id="hVueN" aria-pressed="false">Nuage cumulé</button></div>
       <div id="detail"></div>
     </div>
     <p class="note" id="diagEcran" style="margin:12px 4px;font-family:var(--mono);font-size:11px"></p>

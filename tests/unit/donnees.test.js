@@ -73,3 +73,10 @@ test("v49 : ecartsCoups signale « Coups » vide, trou oublié et faux trou, sé
   assert.deepEqual(ecartsCoups([{ serie: 0, coups: 2 }, { serie: 1, coups: 3 }], shots, [false, false, false, true, false, false]),
     [{ serie: 1, coups: 3, places: 3, estimes: 1 }]);
 });
+
+test("v55 : « Compter dans le nuage » : horsNuage gardé s'il vaut true, retiré sinon ; absent, rien n'est ajouté", () => {
+  const base = { date: "2026-12-13", arme: "P320", caliberMm: 9, distanceM: 15, series: 1, shots: [[1, 2, 0]] };
+  assert.equal(nettoieSeance({ ...base, horsNuage: true })?.horsNuage, true);
+  for (const v of [false, "true", 1, null]) assert.equal("horsNuage" in (nettoieSeance({ ...base, horsNuage: v }) || {}), false);
+  assert.equal("horsNuage" in (nettoieSeance(structuredClone(base)) || {}), false);
+});

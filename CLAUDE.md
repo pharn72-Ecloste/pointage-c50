@@ -53,8 +53,8 @@ puis propose la fusion.
 
 À chaque livraison :
 
-1. Incrémente le numéro de version affiché sous le titre : cherche `· v54` dans `src/historique.js`.
-2. Incrémente le nom du cache dans `sw.js` (`pointage-c50-v54`). Un test vérifie que les deux numéros sont égaux.
+1. Incrémente le numéro de version affiché sous le titre : cherche `· v55` dans `src/historique.js`.
+2. Incrémente le nom du cache dans `sw.js` (`pointage-c50-v55`). Un test vérifie que les deux numéros sont égaux.
 3. Dis à l'utilisateur quel numéro il doit lire sur son téléphone pour confirmer la mise à jour.
 
 Les séances sont stockées dans le `localStorage` du téléphone (`c50_seances`, `c50_settings`,
@@ -380,6 +380,15 @@ réécrire la référence pour faire passer un test, c'est perdre le garde-fou.
   coups 5, 8, 10 et 11) ; ✓ sur un tel coup répond aussi au second avis. En revue de lot, les trous peut-être oubliés sont gardés
   en mm avec leur série (`PhotoLot.avis`) et reviennent après ◀ ▶ (reproduit en v53 sur le 11/12 : 3 propositions, 2 après le
   retour). Détection et score inchangés.
+
+- Historique, flèches et nuage cumulé (v55, maquette validée par l'utilisateur le 27/12) : sous le tableau, « Une séance » (détail
+  de la séance choisie, flèches ◀ ▶ et glissement du doigt sur la cible pour passer d'une séance du filtre à l'autre, par date) ou
+  « Nuage cumulé » (coups des séances du filtre superposés, PMI, cercles R50 plein et R90 pointillé, écart-type radial ; mêmes
+  calculs que `computeStats`). Le nuage n'additionne qu'un tireur, une arme et une distance : si le filtre en mélange, rien n'est
+  dessiné et un bouton par combinaison règle les filtres. Par défaut les 10 dernières séances comptées (5, 10 ou toutes). Case
+  « Compter dans le nuage » sur chaque séance : décochée, la séance porte `horsNuage: true` (champ facultatif ; absent, donc toute
+  séance d'avant la v55, elle compte ; `nettoieSeance` ne garde que `true`). Munitions différentes seulement signalées. Les coups
+  non localisés ne sont pas enregistrés, donc absents du nuage. Vérifié dans Chromium à 360 px, pas encore sur le S21.
 
 ## À ne jamais faire
 

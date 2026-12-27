@@ -96,6 +96,8 @@ interface SeanceSansId {
   arme?: string; mun?: string; pos?: string; calibre?: string; note?: string; clickUnit?: string;
   caliberMm?: number | null; distanceM?: number | null; v0?: number | null; vsd?: number | null; clickVal?: number | null;
   createdAt?: number | null; v?: number | null;
+  /** v55 : true si la séance est retirée du nuage cumulé (absent : comptée) */
+  horsNuage?: boolean;
   [autre: string]: unknown;
 }
 

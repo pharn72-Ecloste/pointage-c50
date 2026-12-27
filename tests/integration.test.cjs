@@ -933,3 +933,65 @@ test("v53 : second avis hors ligne après un premier usage en ligne (modèle gar
   assert.deepEqual(erreurs, []);
   await contexte.close();
 });
+
+test("v55 : flèches ◀ ▶ entre les séances du filtre, nuage cumulé d'une seule combinaison, séance retirée du nuage", async () => {
+  const { contexte, page, erreurs } = await ouvrir();
+  // vraies positions du banc (vérités 11/10, 06/11, 23/10) et une séance d'un autre tireur
+  const v = (/** @type {string} */ d) => JSON.parse(fs.readFileSync(path.join(__dirname, `verite-${d}.json`), "utf8")).shots;
+  const seances = [
+    { id: "a1", date: "2026-10-11", arme: "P320 X-Five", caliberMm: 9, distanceM: 25, series: 5, shots: v("2026-10-11") },
+    { id: "a2", date: "2026-11-06", arme: "P320 X-Five", caliberMm: 9, distanceM: 25, series: 30, shots: v("2026-11-06") },
+    { id: "b1", date: "2026-10-23", arme: "P320 X-Carry", caliberMm: 9, distanceM: 15, series: 6, shots: v("2026-10-23") },
+    { id: "t-Paul-1", date: "2026-12-15", tireur: "Paul", arme: "45", caliberMm: 11.43, distanceM: 25, series: 1, shots: v("2026-12-15") } ];
+  const f = path.join(TMP, "nuage.json");
+  fs.writeFileSync(f, JSON.stringify({ app: "pointage-c50", v: 1, sessions: seances }));
+  await page.setInputFiles("#fRestore", f);
+  await page.waitForFunction(() => (document.getElementById("restoreMsg")?.textContent || "").length > 0);
+  await page.click("#tab-hi");
+  await page.selectOption("#hArme", "P320 X-Five");
+  await page.click("#histBody tr[data-id='a2']");
+  assert.match(await page.textContent(".hnav") || "", /06\/11\/2026.*séance 2 sur 2/s);
+  assert.equal(await page.isDisabled("#bNextS"), true);
+  await page.click("#bPrevS");
+  assert.match(await page.textContent(".hnav") || "", /11\/10\/2026.*séance 1 sur 2/s);
+  assert.equal(await page.getAttribute("#histBody tr[data-id='a1']", "aria-selected"), "true");
+  // glisser vers la gauche sur la cible : séance suivante
+  await page.locator("#dPlot").scrollIntoViewIfNeeded();
+  const b = await page.locator("#dPlot").boundingBox(); assert.ok(b);
+  await page.mouse.move(b.x + b.width*0.8, b.y + b.height/2); await page.mouse.down(); await page.mouse.move(b.x + b.width*0.2, b.y + b.height/2); await page.mouse.up();
+  assert.match(await page.textContent(".hnav") || "", /06\/11\/2026/);
+  // nuage, filtre mélangé : pas de dessin, une combinaison à choisir
+  await page.selectOption("#hArme", "");
+  await page.click("#hVueN");
+  assert.match(await page.textContent("#detail") || "", /Ce filtre mélange 2 tireurs, 3 armes, 2 distances/);
+  assert.equal(await page.locator("#detail svg").count(), 0);
+  await page.click("#detail [data-combo='0']");
+  assert.equal(await page.inputValue("#hArme"), "P320 X-Five");
+  assert.equal(await page.inputValue("#hDist"), "25");
+  assert.equal(await page.locator("#detail svg").count(), 1);
+  const imp = () => page.evaluate(() => document.querySelector("#detail .hsum strong")?.textContent);
+  assert.equal(await imp(), "60");
+  // R50 et R90 : même calcul que le module score sur les 60 coups
+  const attendu = await page.evaluate(() => {
+    const s = JSON.parse(localStorage.getItem("c50_seances") || "[]").filter((/** @type {{arme: string}} */ x) => x.arme === "P320 X-Five");
+    const pts = s.flatMap((/** @type {{shots: number[][]}} */ x) => x.shots.map(p => ({ x: p[0], y: p[1] })));
+    const cs = /** @type {(p: {x: number, y: number}[], c: number, d: number) => {r50?: number, r90?: number}} */ (window.__c50?.computeStats);
+    const st = cs(pts, 9, 25); return [st.r50, st.r90].map(v => (v ?? 0).toFixed(1).replace(".", ",")); });
+  const leg = await page.textContent(".nleg") || "";
+  assert.ok(leg.includes(`R50 : ${attendu[0]} mm`) && leg.includes(`R90 : ${attendu[1]} mm`), leg);
+  // décocher une séance la retire du nuage et l'écrit dans le stockage ; recocher retire le champ
+  await page.click("#detail input[data-nid='a1']");
+  assert.equal(await imp(), "30");
+  let st = await page.evaluate(() => JSON.parse(localStorage.getItem("c50_seances") || "[]"));
+  assert.equal(st.find((/** @type {{id: string}} */ s) => s.id === "a1").horsNuage, true);
+  await page.click("#detail input[data-nid='a1']");
+  assert.equal(await imp(), "60");
+  st = await page.evaluate(() => JSON.parse(localStorage.getItem("c50_seances") || "[]"));
+  assert.equal("horsNuage" in st.find((/** @type {{id: string}} */ s) => s.id === "a1"), false);
+  // « 5 dernières » sur 2 séances : rien ne change ; retour à « Une séance »
+  await page.click("#detail [data-n='5']"); assert.equal(await imp(), "60");
+  await page.click("#hVueS");
+  assert.equal(await page.locator(".hnav").count(), 1);
+  assert.deepEqual(erreurs, []);
+  await contexte.close();
+});

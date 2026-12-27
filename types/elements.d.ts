@@ -87,6 +87,8 @@ interface ElementsC50 {
   "hsum": HTMLElementTagNameMap["div"];
   "hTireur": HTMLElementTagNameMap["select"];
   "hueSw": HTMLElementTagNameMap["span"];
+  "hVueN": HTMLElementTagNameMap["button"];
+  "hVueS": HTMLElementTagNameMap["button"];
   "importBox": HTMLElementTagNameMap["div"];
   "importInfo": HTMLElementTagNameMap["p"];
   "lotAll": HTMLElementTagNameMap["input"];
