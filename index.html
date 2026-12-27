@@ -114,6 +114,10 @@ button,select,input{font:inherit;color:inherit}
 .drow span{flex:1;min-width:0}
 .drow button{min-width:44px;min-height:44px;border:1px solid var(--line-2);background:var(--surface);color:var(--ink);border-radius:var(--r);font:600 16px var(--body);cursor:pointer}
 .drow button.voir{font:500 13px var(--body);padding:0 10px}
+.drow button.oui,.drow button.non{font:600 14px var(--body);padding:0 10px}
+.avispop{position:absolute;z-index:6;width:min(260px,calc(100% - 16px));box-sizing:border-box;background:var(--surface);color:var(--ink);border:1px solid var(--line-2);border-radius:var(--r);padding:12px 12px 10px;box-shadow:0 6px 20px rgba(0,0,0,.45);font-size:14px;line-height:1.4}
+.avispop p{margin:0 22px 10px 0}.avisrow{display:flex;gap:8px}.avisrow .btn{flex:1;min-height:48px;justify-content:center}
+.avisx{position:absolute;top:4px;right:4px;width:32px;height:32px;border:0;background:transparent;color:var(--ink-2);font-size:16px;cursor:pointer}
 .fiab{margin-top:10px;font-size:13px}
 .fiab summary{cursor:pointer;color:var(--ink-2);min-height:32px}
 .fiab td,.fiab th{padding:3px 4px;text-align:right}
@@ -268,10 +272,12 @@ table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
             <button id="zout" aria-label="Dézoomer">−</button>
             <button id="zfit" aria-label="Ajuster" style="font-size:12px">⤢</button>
           </div>
+          <div class="avispop" id="avisPop" role="dialog" aria-label="Second avis" hidden><p id="avisQ"></p><div class="avisrow"><button class="btn primary" id="avisOui">Oui</button><button class="btn" id="avisNon">Non</button></div><button class="avisx" id="avisFerme" aria-label="Fermer la question">✕</button></div>
         </div>
         <div class="toolbar" style="border-top:1px solid var(--line);border-bottom:0">
           <button class="btn" id="bAutoCal">Recaler le visuel</button>
           <button class="btn" id="bDetect">Détecter les impacts</button>
+          <button class="btn" id="bAvis" title="Un modèle entraîné sur tes cibles relit la photo et signale les trous peut-être oubliés ou douteux. Téléchargé la première fois (environ 49 Mo), puis gardé pour le stand.">Second avis</button>
           <button class="btn ghost" id="bPick" title="En secours : touche l'intérieur d'un trou pour chercher sa couleur"><span id="pickTxt">Trou modèle</span> <span id="hueSw" class="sw"></span></button>
           <label class="btn" for="fileNext" id="bNext" title="Photographie la même cible après la série suivante">+ Photo série suivante</label>
           <input id="fileNext" type="file" accept="image/*" hidden>

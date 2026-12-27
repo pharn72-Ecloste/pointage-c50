@@ -3,8 +3,14 @@
 interface ElementsC50 {
   "addSerWrap": HTMLElementTagNameMap["label"];
   "armeList": HTMLElementTagNameMap["datalist"];
+  "avisFerme": HTMLElementTagNameMap["button"];
+  "avisNon": HTMLElementTagNameMap["button"];
+  "avisOui": HTMLElementTagNameMap["button"];
+  "avisPop": HTMLElementTagNameMap["div"];
+  "avisQ": HTMLElementTagNameMap["p"];
   "badge": HTMLElementTagNameMap["div"];
   "bAutoCal": HTMLElementTagNameMap["button"];
+  "bAvis": HTMLElementTagNameMap["button"];
   "bBackup": HTMLElementTagNameMap["button"];
   "bClear": HTMLElementTagNameMap["button"];
   "bDetect": HTMLElementTagNameMap["button"];

@@ -1,11 +1,11 @@
 // Pointage C50 : fonctionne hors ligne (stand sans réseau).
-const CACHE = "pointage-c50-v52";
+const CACHE = "pointage-c50-v53";
 // v38 : le code est réparti en modules (src/). Chaque fichier doit figurer ici, sinon l'appli ne démarre pas hors ligne
 // (tests/unit/regles.test.js vérifie que la liste est complète).
-const MODULES = ["commun", "score", "calage", "detection", "series", "interface", "donnees", "historique", "longue-vue", "stand", "partage", "rapport", "main"]
+const MODULES = ["commun", "score", "calage", "detection", "series", "interface", "donnees", "historique", "longue-vue", "stand", "partage", "rapport", "avis", "second-avis", "main"]
   .map(m => `./src/${m}.js`);
 // v39 : la « coquille » = la page et ses modules. Elle se met à jour d'un seul bloc : chaque ouverture en ligne
-// télécharge les 13 fichiers ; s'ils arrivent tous, valides, en moins de 3 s, ils forment la nouvelle coquille ; sinon la
+// télécharge les 16 fichiers (v53) ; s'ils arrivent tous, valides, en moins de 3 s, ils forment la nouvelle coquille ; sinon la
 // page et TOUS ses modules viennent de la coquille précédente. En v38, chaque module suivait sa propre règle : un module
 // lent (plus de 3 s) venait de l'ancienne version, mêlé aux nouveaux, et la page restait blanche à cette ouverture.
 const COQUILLE = ["./index.html", ...MODULES];
@@ -13,6 +13,11 @@ const AUTRES = ["./manifest.webmanifest", "./icon-192.png", "./icon-512.png"];
 const PREFIXE = "pointage-c50-coquille-";   // une coquille = un cache nommé PREFIXE + horodatage
 const META = "pointage-c50-meta";            // garde le nom de la coquille courante
 const NAV_MAX_MS = 3000;                     // v37 : au-delà, la page vient du cache (réseau faible au stand)
+// v53 : modèle du second avis et son moteur (dossier modele/, environ 49 Mo), téléchargés au premier usage seulement. Cache à part,
+// gardé d'une version de l'appli à l'autre : sans cela, chaque mise à jour effaçait le modèle et le second avis ne marchait plus
+// au stand avant un nouveau téléchargement. Changer de nom (pointage-c50-modele-2…) si le modèle change.
+const CACHE_MODELE = "pointage-c50-modele-1";
+const estModele = u => u.origin === self.location.origin && u.pathname.startsWith(scope() + "modele/");
 
 const scope = () => new URL(self.registration.scope).pathname;
 const typeDe = r => r.headers.get("content-type") || "";
@@ -80,7 +85,7 @@ self.addEventListener("install", e => {
   self.skipWaiting();
 });
 self.addEventListener("activate", e => {
-  e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE && k !== META && !k.startsWith(PREFIXE)).map(k => caches.delete(k)))));
+  e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE && k !== META && k !== CACHE_MODELE && !k.startsWith(PREFIXE)).map(k => caches.delete(k)))));
   self.clients.claim();
 });
 
@@ -111,6 +116,10 @@ self.addEventListener("fetch", e => {
     return;   // autre page du site : le navigateur s'en charge
   }
   if (estModule(new URL(e.request.url))) return e.respondWith(servirModule(e));
+  if (estModele(new URL(e.request.url))) return e.respondWith(caches.open(CACHE_MODELE).then(c => c.match(e.request).then(hit => hit || fetch(e.request).then(r => {
+    if (r.ok && r.type === "basic" && r.status === 200) c.put(e.request, r.clone()).catch(() => {});   // stockage plein : le second avis marche, sans copie hors ligne
+    return r;
+  }))));
   // polices et fichiers : cache d'abord
   e.respondWith(caches.match(e.request).then(hit => hit || fetch(e.request).then(r => {
     if (r.ok || r.type === "opaque"){ const cp = r.clone(); caches.open(CACHE).then(c => c.put(e.request, cp)); }

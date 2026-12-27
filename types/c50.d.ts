@@ -52,6 +52,10 @@ interface Trou extends Point {
   split?: boolean | undefined;
   /** posé ou déplacé à la main */
   manual?: boolean | undefined;
+  /** v53, second avis : « doute » (le modèle ne voit pas de trou ici) ou « recentrer » (vers la position vers) ; en attente d'une réponse */
+  avis?: "doute" | "recentrer" | undefined;
+  /** v53 : centre proposé par le second avis, px image */
+  vers?: Point | undefined;
 }
 
 /** Statistiques d'un groupe de coups (computeStats). */
@@ -191,6 +195,10 @@ interface Etat {
   /** mode Longue-Vue : marge d'exclusion autour de l'existant (cases), règles plus strictes */
   exclCells?: number;
   lvStrict?: boolean;
+  /** v53 : trous proposés par le second avis, px image, pas encore comptés (en attente d'un oui) */
+  avisOublis?: {x: number; y: number; c: number}[];
+  /** v53 : photo jugée par le second avis (ses propositions ne valent que pour elle) */
+  avisImg?: HTMLCanvasElement | null;
 }
 
 /** Fonctions internes exposées aux tests (tests/*.cjs) par src/main.js, et réglages d'essai lus au chargement. */
@@ -213,3 +221,13 @@ interface Window { webkitAudioContext?: typeof AudioContext }
 
 /** Page hébergée par Claude : window.claude.use("db") et use("downloads") (absent dans l'appli autonome). */
 interface Window { claude?: { use?: (nom: string) => Promise<unknown> } }
+
+/** v53 : ONNX Runtime Web (modele/ort/ort.wasm.min.js), chargé à la demande par src/second-avis.js. Seul ce qui sert est décrit. */
+interface OrtTenseur { data: Float32Array; dims: readonly number[]; dispose?: () => void }
+interface OrtSession { inputNames: readonly string[]; outputNames: readonly string[]; run(entrees: Record<string, OrtTenseur>): Promise<Record<string, OrtTenseur | undefined>> }
+interface OrtModule {
+  env: { wasm: { wasmPaths?: string; numThreads?: number } };
+  Tensor: new (type: "float32", data: Float32Array, dims: number[]) => OrtTenseur;
+  InferenceSession: { create(modele: Uint8Array, options?: { executionProviders?: string[] }): Promise<OrtSession> };
+}
+interface Window { ort?: OrtModule }

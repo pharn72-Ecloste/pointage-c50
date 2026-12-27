@@ -8,6 +8,8 @@ import { alignToPrev, diffRefine } from "./series.js";
 import { armeCourante, armeLabel, curTireur, markPreset, nouvelleSeance, saveSettings, saveTireurs, tireurs } from "./historique.js";
 import { esc } from "./donnees.js";
 import { lvCrop, lvFindOculaire } from "./longue-vue.js";
+import { secondAvis } from "./avis.js";
+import { detecterYolox } from "./second-avis.js";
 
 // ---------- exemple synthétique ----------
 /**
@@ -78,6 +80,14 @@ const toScreen = p => ({x: p.x*state.view.s + state.view.ox, y: p.y*state.view.s
 const toImg = (sx, sy) => ({x: (sx-state.view.ox)/state.view.s, y: (sy-state.view.oy)/state.view.s});
 /** @param {string} n */
 const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+// v53, second avis : mêmes couleurs et signes que la maquette validée par l'utilisateur (27/12), lisibles sur le noir et le clair
+const AVIS_C = {oubli: "#FF8A3D", doute: "#FACC15", recentrer: "#C084FC"};
+const AVIS_SIGNE = {oubli: "+", doute: "?", recentrer: "↔"};
+/** Signe du second avis à gauche d'un cercle (repère écran). @param {Point} p @param {number} rr rayon écran @param {string} t @param {string} c */
+function avisSigne(p, rr, t, c){
+  ctx.fillStyle = "rgba(0,0,0,.65)"; ctx.fillRect(p.x - rr - 17, p.y - rr - 8, 16, 14);
+  ctx.fillStyle = c; ctx.fillText(t, p.x - rr - 9, p.y - rr - 1);
+}
 
 /** @returns {Coup[]} impacts en mm, avec les points corrigés à la main */
 function currentShots(){
@@ -89,6 +99,7 @@ function currentShots(){
 /** @param {Trou} h */
 const holeColor = h => lot && !lot.running && (h.s||0) < state.curSeries ? "rgba(190,190,190,.75)" : serColor(h.s);
 function render(){
+  if (state.avisOublis?.length && state.avisImg !== state.img) state.avisOublis = [];   // v53 : second avis d'une autre photo
   ctx.setTransform(1,0,0,1,0,0); ctx.clearRect(0,0,cv.width,cv.height);
   if (!state.img) return;
   const v = state.view;
@@ -121,7 +132,18 @@ function render(){
   const mx = st.mx ?? NaN, my = st.my ?? NaN;   // définis dès qu'il y a un impact
   ctx.lineWidth = 2*lw;
   state.holes.forEach((h,i) => { const u = shots[i]; disc(u.x, u.y, cal_mm/2);
-    ctx.strokeStyle = holeColor(h); ctx.setLineDash(h.split || h.est ? [4*lw,3*lw] : []); ctx.stroke(); });
+    ctx.strokeStyle = h.avis ? AVIS_C[h.avis] : holeColor(h); ctx.setLineDash(h.split || h.est || h.avis ? [4*lw,3*lw] : []); ctx.stroke(); });
+  // v53, second avis : trous proposés (pas comptés) et centre proposé d'un trou à recentrer. Cercles plus fins et un peu plus
+  // petits que ceux de l'appli : sur la maquette, des cercles pleine taille surchargeaient un groupement serré.
+  const rA = 0.85*cal_mm/2*cal.pxmm;
+  ctx.lineWidth = 1.5*lw; ctx.setLineDash([4*lw,3*lw]);
+  for (const o of state.avisOublis || []){ ctx.beginPath(); ctx.arc(o.x, o.y, rA, 0, Math.PI*2); ctx.strokeStyle = AVIS_C.oubli; ctx.stroke(); }
+  for (const h of state.holes) if (h.avis === "recentrer" && h.vers){ const vx = h.vers.x - h.x, vy = h.vers.y - h.y, d = Math.hypot(vx, vy) || 1;
+    ctx.strokeStyle = AVIS_C.recentrer; ctx.beginPath(); ctx.arc(h.vers.x, h.vers.y, rA, 0, Math.PI*2); ctx.stroke();
+    ctx.setLineDash([]); ctx.beginPath(); ctx.moveTo(h.x, h.y); ctx.lineTo(h.vers.x, h.vers.y);
+    const ux = vx/d, uy = vy/d, a = 5*lw; ctx.lineTo(h.vers.x - a*(ux*2 - uy), h.vers.y - a*(uy*2 + ux)); ctx.moveTo(h.vers.x, h.vers.y); ctx.lineTo(h.vers.x - a*(ux*2 + uy), h.vers.y - a*(uy*2 - ux)); ctx.stroke();
+    ctx.setLineDash([4*lw,3*lw]); }
+  ctx.lineWidth = 2*lw;
   ctx.setLineDash([]);
   const fa = analyzeFliers(shots, cal_mm, distM(), $("fHand").value);
   if (st.n >= 2 && st.esI != null && st.esJ != null){ // écart : segment entre les deux impacts les plus éloignés
@@ -148,7 +170,9 @@ function render(){
   state.holes.forEach((h,i) => { const p = toScreen(h), rr = Math.max(7, cal_mm/2*cal.pxmm*v.s);
     const txt = multi ? `${i+1}·s${(h.s||0)+1}` : String(i+1), w = Math.max(18, ctx.measureText(txt).width + 6);
     ctx.fillStyle="rgba(0,0,0,.65)"; ctx.fillRect(p.x+rr+1, p.y-rr-8, w, 14);
-    ctx.fillStyle=holeColor(h); ctx.fillText(txt, p.x+rr+1+w/2, p.y-rr-1); });
+    ctx.fillStyle=holeColor(h); ctx.fillText(txt, p.x+rr+1+w/2, p.y-rr-1);
+    if (h.avis) avisSigne(p, rr, AVIS_SIGNE[h.avis], AVIS_C[h.avis]); });
+  for (const o of state.avisOublis || []) avisSigne(toScreen(o), Math.max(7, 0.85*cal_mm/2*cal.pxmm*v.s), AVIS_SIGNE.oubli, AVIS_C.oubli);
   if (st.n >= 1){ const p = toScreen(mmToImg(cal, mx, my));
     ctx.strokeStyle=acc; ctx.lineWidth=2.5; ctx.beginPath(); ctx.moveTo(p.x-10,p.y); ctx.lineTo(p.x+10,p.y); ctx.moveTo(p.x,p.y-10); ctx.lineTo(p.x,p.y+10); ctx.stroke(); }
   const c0 = toScreen({x:cal.cx, y:cal.cy});
@@ -172,7 +196,7 @@ function render(){
 /** @type {Geste | null} */ let gesture = null;
 /** @param {MouseEvent} e @returns {Point} px écran */
 function pos(e){ const r = cv.getBoundingClientRect(); return {x: e.clientX-r.left, y: e.clientY-r.top}; }
-function pushUndo(){ state.undo.push(JSON.stringify({holes:state.holes, handles:state.handles, persp:state.persp||[0,0]})); if (state.undo.length>60) state.undo.shift(); $("bUndo").disabled=false; }
+function pushUndo(){ state.undo.push(JSON.stringify({holes:state.holes, handles:state.handles, persp:state.persp||[0,0], avis:state.avisOublis||[]})); if (state.undo.length>60) state.undo.shift(); $("bUndo").disabled=false; }
 /** @param {Point} p @param {number} maxD @returns {number} indice, −1 si aucun */
 function nearestHole(p, maxD){
   let bi=-1, bd=maxD; state.holes.forEach((h,i)=>{ const s=toScreen(h), d=Math.hypot(s.x-p.x,s.y-p.y); if(d<bd){bd=d;bi=i;} }); return bi;
@@ -207,7 +231,7 @@ cv.addEventListener("pointermove", e => {
   if (Math.hypot(p.x-gesture.start.x, p.y-gesture.start.y) > 6) gesture.moved = true;
   if (gesture.type === "pan" && gesture.moved){ state.view.ox += p.x-gesture.last.x; state.view.oy += p.y-gesture.last.y; gesture.last = p; render(); }
   else if (gesture.type === "handle"){ if (state.handles) state.handles[gesture.k] = toImg(p.x, p.y); render(); }
-  else if (gesture.type === "hole" && gesture.moved){ const q = toImg(p.x,p.y); state.holes[gesture.i] = {...state.holes[gesture.i], x:q.x, y:q.y, split:false, est:false, diff:false}; render(); }   // déplacé par l'utilisateur : plus estimé
+  else if (gesture.type === "hole" && gesture.moved){ const q = toImg(p.x,p.y); state.holes[gesture.i] = {...state.holes[gesture.i], x:q.x, y:q.y, split:false, est:false, diff:false, avis:undefined, vers:undefined}; render(); }   // déplacé par l'utilisateur : plus estimé (v53 : ni en attente du second avis)
   if (gesture.type === "pan") gesture.last = p;
 });
 /** @param {PointerEvent} e */
@@ -218,10 +242,13 @@ function endPtr(e){
   if (gesture.type === "pinch"){ if (ptrs.size === 0) gesture = null; return; }
   const g = gesture; gesture = null;
   // v52 : en mode Déplacer, un toucher sans glisser sur un cercle en pointillé confirme sa position
-  if (g.type === "hole" && !g.moved){ state.undo.pop(); const h = state.holes[g.i]; if (h && (h.est || h.split)) confirmeTrou(g.i); else refresh(); return; }
+  // v53 : le second avis passe avant : un trou en attente de réponse ouvre la question « oui / non »
+  if (g.type === "hole" && !g.moved){ state.undo.pop(); const h = state.holes[g.i]; if (h && h.avis) ouvreAvis({t: "trou", i: g.i}, p); else if (h && (h.est || h.split)) confirmeTrou(g.i); else refresh(); return; }
   if (g.type === "handle" || g.type === "hole"){ if (!g.moved) state.undo.pop(); refresh(); return; }
   if (g.type === "pan" && !g.moved){
     const q = toImg(p.x, p.y);
+    if (state.mode !== "calib" && state.mode !== "pick"){ const a = avisPres(p); if (a){ ouvreAvis(a, p); return; } }
+    fermeAvis();
     if (state.mode === "add"){ pushUndo(); const sv = $("fAddSer").value; state.holes.push({x:q.x, y:q.y, s: sv === "" ? state.curSeries : +sv, manual:true}); refresh(); }
     else if (state.mode === "pick"){ sampleHue(q); }
     else if (state.mode === "del"){ const i = nearestHole(p, holeHitR()); if (i>=0){ pushUndo(); state.holes.splice(i,1); refresh(); } }
@@ -274,7 +301,7 @@ $("bPick").onclick = () => {
 let sigDetection = null;
 const sigSerie = () => JSON.stringify(state.holes.filter(h => (h.s || 0) === (state.curSeries || 0))
   .map(h => [Math.round(h.x * 10), Math.round(h.y * 10), h.o ?? null, !!h.manual, !!h.est]));
-const noteDetection = () => { sigDetection = sigSerie(); };
+const noteDetection = () => { sigDetection = sigSerie(); state.avisOublis = []; fermeAvis(); };   // v53 : nouvelle détection, l'ancien second avis ne vaut plus
 $("fShots").addEventListener("change", () => { if (!state.img) return;
   const ancienne = !!lot && !lot.running && lot.k !== lot.items.length - 1;
   if (ancienne || sigDetection === null || sigSerie() !== sigDetection){
@@ -287,8 +314,8 @@ $("fShots").addEventListener("change", () => { if (!state.img) return;
   }
   pushUndo(); state.holes = detectAndMerge(); noteDetection(); refresh(); });
 $("bUndo").onclick = () => { const s = state.undo.pop(); if (s){
-    /** @type {{holes: Trou[], handles: Poignees | null, persp?: [number, number]}} */ const o = JSON.parse(s);   /* écrit par pushUndo */ state.holes=o.holes; state.handles=o.handles; state.persp=o.persp||[0,0]; } $("bUndo").disabled = !state.undo.length; refresh(); };
-$("bClear").onclick = () => { if (!state.holes.length) return; pushUndo(); state.holes = []; refresh(); };
+    /** @type {{holes: Trou[], handles: Poignees | null, persp?: [number, number], avis?: {x: number, y: number, c: number}[]}} */ const o = JSON.parse(s);   /* écrit par pushUndo */ state.holes=o.holes; state.handles=o.handles; state.persp=o.persp||[0,0]; state.avisOublis=o.avis||[]; fermeAvis(); } $("bUndo").disabled = !state.undo.length; refresh(); };
+$("bClear").onclick = () => { if (!state.holes.length && !state.avisOublis?.length) return; pushUndo(); state.holes = []; state.avisOublis = []; fermeAvis(); refresh(); };
 $("bDetect").onclick = () => { pushUndo(); state.holes = detectAndMerge(); noteDetection(); refresh(); };
 $("bAutoCal").onclick = () => { pushUndo(); const ok = calibrate(); if (!ok || state.calSuspect) setMode("calib"); fit(); refresh(); if (ok && state.calSuspect) $("hint").innerHTML = CAL_DOUTE + HINTS.calib; };
 
@@ -400,7 +427,7 @@ function lotEnd(){
   // v48 : les coups corrigés pendant la revue suivent les photos de la séance (partage)
   if (lot && !lot.running && lot.items.length === photosSeance.length) lot.items.forEach((it, i) => { const p = photosSeance[i]; if (p) p.coups = it.coups; });
   if (lot) lot.items.forEach(it => { if (it.url) URL.revokeObjectURL(it.url); });
-  lot = null; $("lotBox").hidden = true; $("lotNav").hidden = true; $("bNext").hidden = false; $("bDetect").disabled = false;
+  lot = null; $("lotBox").hidden = true; $("lotNav").hidden = true; $("bNext").hidden = false; $("bDetect").disabled = false; $("bAvis").disabled = false;
 }
 function lotRenderList(){
   if (!lot) return;
@@ -512,7 +539,7 @@ function lotShowNav(){
     + ` · ${l.items.filter(x => x.found !== x.coups || x.doute).length} série(s) sur ${n} à vérifier après l'analyse`;
   $("badge").hidden = false; $("badge").textContent = `Série ${k+1}`;
   $("bNext").hidden = k !== n-1;          // une photo de plus ne s'ajoute qu'après la dernière série
-  $("bDetect").disabled = k !== n-1;      // la détection compare à la photo précédente : seule la dernière série a la bonne
+  $("bDetect").disabled = k !== n-1; $("bAvis").disabled = k !== n-1;   // v53 : le second avis aussi, il juge la série en cours      // la détection compare à la photo précédente : seule la dernière série a la bonne
   $("bPrevPhoto").hidden = true;
 }
 $("lotPrev").onclick = () => lot && lotShow(lot.k - 1);
@@ -645,14 +672,17 @@ function refresh(){
   sr.hidden = fo.lo === fo.hi; sr.textContent = `entre ${fo.lo} et ${fo.hi}` + (fo.doutes.length ? ` · ${fo.doutes.length} coup${fo.doutes.length>1?"s":""} à vérifier` : "") + (miss > 0 ? ` · ${miss} non localisé${miss>1?"s":""}` : "");
   // v52 : cercles en pointillé (position estimée ou trou groupé découpé) : un toucher sur ✓ confirme la position (le cercle devient
   // plein, comme après un déplacement), ✕ retire l'impact. Le coup compte déjà avant d'être confirmé : rien ne change au total.
-  const pt = pointilles();
-  db.hidden = !fo.doutes.length && !pt.length;
+  const pt = pointilles(), av = avisEnAttente();
+  db.hidden = !fo.doutes.length && !pt.length && !av.length;
   db.innerHTML = (fo.doutes.length ? `<h3>À vérifier : bord à moins de ${fmt(DOUTE_MM,0)} mm d'un cordon</h3>` + fo.doutes.map(d => { const a = Math.min(d.pts, d.alt), b = Math.max(d.pts, d.alt);
     return `<div class="drow"><span>Coup ${d.i+1}, série ${(state.holes[d.i]?.s||0)+1} · ${fmt(d.near,2)} mm du cordon ${a}/${b}, compté ${d.pts}</span><button class="voir" data-voir="${d.i}">Voir</button><button data-i="${d.i}" data-v="${a}" aria-label="Compter ${a}">${a}</button><button data-i="${d.i}" data-v="${b}" aria-label="Compter ${b}">${b}</button></div>`; }).join("") : "")
     + (pt.length ? `<h3>À confirmer : cercle${pt.length>1?"s":""} en pointillé</h3>` + pt.map(i => { const h = state.holes[i];
       const pq = h.est && h.diff ? "placé où la cible s'est assombrie" : h.est ? "position estimée dans une déchirure" : "séparé d'un trou groupé";
       return `<div class="drow"><span>Coup ${i+1}, série ${(h.s||0)+1} · ${pq}</span><button class="voir" data-voir="${i}" data-pt="1">Voir</button><button data-ok="${i}" aria-label="Confirmer la position du coup ${i+1}">✓</button><button data-del="${i}" aria-label="Retirer le coup ${i+1}">✕</button></div>`; }).join("")
-      + `<p class="note" style="margin:4px 0 0">✓ : le trou est bien là, le cercle devient plein. ✕ : ce n'est pas un trou. Mal placé : « Déplacer » puis fais-le glisser.</p>` : "");
+      + `<p class="note" style="margin:4px 0 0">✓ : le trou est bien là, le cercle devient plein. ✕ : ce n'est pas un trou. Mal placé : « Déplacer » puis fais-le glisser.</p>` : "")
+    + (av.length ? `<h3>Second avis : ${av.length} à examiner</h3>` + av.map(a => { const q = avisQuestion(a), id = a.t === "oubli" ? `o${a.j}` : `t${a.i}`;
+      return `<div class="drow"><span><b style="color:${AVIS_C[avisGenre(a)]}">${AVIS_SIGNE[avisGenre(a)]}</b> ${q.titre}</span><button class="voir" data-avis-voir="${id}">Voir</button><button class="oui" data-avis-oui="${id}" aria-label="Oui, ${q.oui}">Oui</button><button class="non" data-avis-non="${id}" aria-label="Non, ${q.non}">Non</button></div>`; }).join("")
+      + `<p class="note" style="margin:4px 0 0">Rien n'est ajouté, retiré ni déplacé sans ta réponse. Le score reste celui de l'appli tant que tu n'as pas répondu : un trou peut-être oublié n'est pas compté, un trou douteux l'est.</p>` : "");
   $("sDec").textContent = st.n ? fmt(st.dec,1) : "–";
   $("sAvg").textContent = st.n ? fmt(st.avg,2) : "–";
   $("sX").textContent = st.n ? String(st.x) : "–";
@@ -736,6 +766,10 @@ $("shotBody").addEventListener("click", e => {
 $("douteBox").addEventListener("click", e => {
   const b = e.target instanceof Element ? e.target.closest("button") : null; if (!(b instanceof HTMLElement)) return;
   if (b.dataset.voir != null) return montreCoup(Number(b.dataset.voir), b.dataset.pt == null);
+  const idAvis = b.dataset.avisVoir ?? b.dataset.avisOui ?? b.dataset.avisNon;
+  if (idAvis != null){ const a = avisDe(idAvis); if (!a) return;
+    if (b.dataset.avisVoir != null){ const pa = avisPoint(a); if (pa) cadre(pa, false); return; }
+    return repondAvis(a, b.dataset.avisOui != null); }
   if (b.dataset.ok != null) return confirmeTrou(Number(b.dataset.ok));
   if (b.dataset.del != null){ const i = Number(b.dataset.del); if (!state.holes[i]) return; pushUndo(); state.holes.splice(i, 1); state.cordonVu = 0; refresh(); return; }
   const h = state.holes[Number(b.dataset.i)]; if (!h || b.dataset.v == null) return;
@@ -750,7 +784,11 @@ function confirmeTrou(i){
 }
 /** @param {number} i @param {boolean} [cordon] trace aussi le cordon le plus proche (coup près d'un cordon) */
 function montreCoup(i, cordon = true){
-  const h = state.holes[i], cal = getCal(); if (!h || !cal || !state.img) return;
+  const h = state.holes[i]; if (h) cadre(h, cordon);
+}
+/** Cadre la photo sur un point (px image), zoom × 4. @param {Point} h @param {boolean} cordon */
+function cadre(h, cordon){
+  const cal = getCal(); if (!cal || !state.img) return;
   fit();
   const m = imgToMm(cal, h.x, h.y), s = Math.hypot(m.x, m.y) - calMm()/2;
   state.cordonVu = cordon ? ZONE_W*Math.max(1, Math.round(s/ZONE_W)) : 0;
@@ -769,5 +807,110 @@ function montreCoup(i, cordon = true){
 $("fArme").addEventListener("input", () => { saveSettings(); markPreset(); });
 $("fCal").addEventListener("change", markPreset);
 /** @type {const} */ (["fMun","fPos"]).forEach(id => $(id).addEventListener("change", saveSettings));
+
+// ---------- v53 : second avis (YOLOX) ----------
+// Un modèle entraîné sur les cibles de l'utilisateur relit la photo (src/second-avis.js) et la compare aux trous de l'appli
+// (src/avis.js) : trous peut-être oubliés (cercle orange « + », pas comptés), trous douteux (cercle jaune « ? », comptés) et
+// trous à recentrer (violet « ↔ », flèche vers le centre proposé). Chaque proposition attend un oui ou un non de l'utilisateur,
+// par un toucher sur le cercle ou dans le cadre « À vérifier » ; rien ne change sans sa réponse. « Annuler » revient en arrière.
+/** @typedef {{t: "oubli", j: number} | {t: "trou", i: number}} AvisRef */
+/** @type {AvisRef | null} */ let avisOuvert = null;
+let avisEnCours = false;
+/** @returns {AvisRef[]} propositions en attente : trous oubliés, puis impacts douteux ou à recentrer */
+const avisEnAttente = () => [...(state.avisOublis || []).map((_, j) => /** @type {AvisRef} */ ({t: "oubli", j})),
+  ...state.holes.flatMap((h, i) => h.avis ? [/** @type {AvisRef} */ ({t: "trou", i})] : [])];
+/** @param {AvisRef} a @returns {"oubli" | "doute" | "recentrer"} */
+const avisGenre = a => a.t === "oubli" ? "oubli" : state.holes[a.i]?.avis || "doute";
+/** @param {string} id « o3 » (trou proposé 3) ou « t5 » (impact 5) @returns {AvisRef | null} */
+function avisDe(id){
+  const n = Number(id.slice(1)); if (!Number.isInteger(n) || n < 0) return null;
+  if (id[0] === "o") return (state.avisOublis || [])[n] ? {t: "oubli", j: n} : null;
+  return id[0] === "t" && state.holes[n]?.avis ? {t: "trou", i: n} : null;
+}
+/** @param {AvisRef} a @returns {Point | null} px image */
+const avisPoint = a => a.t === "oubli" ? (state.avisOublis || [])[a.j] || null : state.holes[a.i] || null;
+/** @param {AvisRef} a */
+function avisQuestion(a){
+  const g = avisGenre(a), n = a.t === "trou" ? a.i + 1 : 0;
+  if (g === "oubli") return {titre: "Trou peut-être oublié", question: "Le second avis voit ici un trou que l'appli n'a pas compté. Est-ce un impact ?", oui: "ajouter", non: "ignorer"};
+  if (g === "doute") return {titre: `Coup ${n}, douteux`, question: `Le second avis ne voit pas de trou sous le coup ${n}. Est-ce bien un impact ?`, oui: "garder", non: "retirer"};
+  return {titre: `Coup ${n}, à recentrer`, question: `Le second avis place le coup ${n} un peu à côté, au bout de la flèche. Le déplacer ?`, oui: "déplacer", non: "laisser"};
+}
+/** Proposition sous le doigt (repère écran), ou null. @param {Point} p @returns {AvisRef | null} */
+function avisPres(p){
+  /** @type {AvisRef | null} */ let best = null; let bd = holeHitR();
+  /** @param {Point} q @param {AvisRef} a */
+  const essai = (q, a) => { const s = toScreen(q), d = Math.hypot(s.x - p.x, s.y - p.y); if (d < bd){ bd = d; best = a; } };
+  (state.avisOublis || []).forEach((o, j) => essai(o, {t: "oubli", j}));
+  state.holes.forEach((h, i) => { if (!h.avis) return; essai(h, {t: "trou", i}); if (h.vers) essai(h.vers, {t: "trou", i}); });
+  return best;
+}
+/** Question « oui / non » posée près du doigt. @param {AvisRef} a @param {Point} p repère écran */
+function ouvreAvis(a, p){
+  const q = avisQuestion(a), pop = $("avisPop"), r = stage.getBoundingClientRect();
+  avisOuvert = a;
+  $("avisQ").textContent = q.question; $("avisOui").textContent = `Oui, ${q.oui}`; $("avisNon").textContent = `Non, ${q.non}`;
+  pop.hidden = false;
+  const w = pop.offsetWidth, hh = pop.offsetHeight;
+  pop.style.left = `${Math.max(8, Math.min(r.width - w - 8, p.x - w/2))}px`;
+  pop.style.top = `${p.y + 28 + hh < r.height ? p.y + 28 : Math.max(8, p.y - 28 - hh)}px`;
+}
+function fermeAvis(){ avisOuvert = null; $("avisPop").hidden = true; }
+/** @param {AvisRef} a @param {boolean} oui */
+function repondAvis(a, oui){
+  fermeAvis();
+  if (a.t === "oubli"){
+    const o = (state.avisOublis || [])[a.j]; if (!o) return;
+    pushUndo(); state.avisOublis = (state.avisOublis || []).filter((_, j) => j !== a.j);
+    if (oui) state.holes.push({x: o.x, y: o.y, s: state.curSeries, manual: true});
+  } else {
+    const h = state.holes[a.i]; if (!h || !h.avis) return;
+    pushUndo();
+    if (h.avis === "doute"){ if (oui) state.holes[a.i] = {...h, avis: undefined, vers: undefined}; else state.holes.splice(a.i, 1); }
+    else state.holes[a.i] = oui && h.vers ? {...h, x: h.vers.x, y: h.vers.y, avis: undefined, vers: undefined, split: false, est: false, diff: false, manual: true}
+      : {...h, avis: undefined, vers: undefined};
+  }
+  state.cordonVu = 0; refresh();
+}
+$("avisOui").onclick = () => { if (avisOuvert) repondAvis(avisOuvert, true); };
+$("avisNon").onclick = () => { if (avisOuvert) repondAvis(avisOuvert, false); };
+$("avisFerme").onclick = fermeAvis;
+$("bAvis").onclick = async () => {
+  const img = state.img, cal = getCal(), h = $("hint"), b = $("bAvis");
+  if (avisEnCours || !img || occupe()) return;
+  if (state.sample){ h.innerHTML = "<b>Second avis :</b> importe d'abord la photo de ta cible."; return; }
+  if (!cal || state.calSuspect){ h.innerHTML = "<b>Second avis :</b> cale d'abord la cible (« Recaler le visuel »)."; return; }
+  avisEnCours = true; b.disabled = true; fermeAvis();
+  const analyse = "<b>Second avis :</b> relecture de la photo, quelques secondes…";
+  h.innerHTML = analyse;
+  try {
+    const dets = await detecterYolox(img, part => { h.innerHTML = part < 1
+      ? `<b>Second avis :</b> téléchargement du modèle, ${Math.round(100*part)} %. Environ 49 Mo, une seule fois : il reste ensuite sur le téléphone, même au stand sans réseau.`
+      : analyse; });
+    const calN = getCal();
+    if (state.img !== img || !calN) return;   // photo changée ou calage perdu pendant le calcul : ce second avis ne vaut plus
+    const trous = state.holes.map(t => imgToMm(calN, t.x, t.y));
+    const jugeables = state.holes.map(t => (t.s || 0) === state.curSeries && !t.manual);
+    // hors du carton (rayon 250 mm), le modèle peut voir la pince ou le bord : on ne propose rien
+    const dmm = dets.map(d => ({...imgToMm(calN, d.x, d.y), c: d.c})).filter(d => Math.hypot(d.x, d.y) < 250);
+    const r = secondAvis(trous, jugeables, dmm);
+    pushUndo();
+    state.holes = state.holes.map(t => t.avis ? {...t, avis: undefined, vers: undefined} : t);
+    for (const i of r.doutes) state.holes[i] = {...state.holes[i], avis: "doute"};
+    for (const q of r.recentrer){ const p = mmToImg(calN, q.x, q.y); state.holes[q.i] = {...state.holes[q.i], avis: "recentrer", vers: {x: p.x, y: p.y}}; }
+    state.avisOublis = r.oublis.map(o => { const p = mmToImg(calN, o.x, o.y); return {x: p.x, y: p.y, c: o.c}; });
+    state.avisImg = img;
+    const n = r.oublis.length + r.doutes.length + r.recentrer.length;
+    /** @param {number} k @param {string} s @param {string} p */
+    const pl = (k, s, p) => `${k} ${k > 1 ? p : s}`;
+    h.innerHTML = !n ? "<b>Second avis :</b> d'accord avec l'appli sur tous les trous."
+      : `<b>Second avis :</b> ${[r.oublis.length ? pl(r.oublis.length, "trou peut-être oublié", "trous peut-être oubliés") : "", r.doutes.length ? pl(r.doutes.length, "trou douteux", "trous douteux") : "",
+        r.recentrer.length ? pl(r.recentrer.length, "trou à recentrer", "trous à recentrer") : ""].filter(Boolean).join(", ")}. Touche un cercle en pointillé pour répondre oui ou non (liste dans « À vérifier »). Rien ne change sans ta réponse.`;
+    refresh();
+  } catch (e) {
+    h.innerHTML = `<b>Second avis indisponible :</b> ${esc(msgErreur(e))}. ` + (navigator.onLine === false
+      ? "La première fois, il faut du réseau pour télécharger le modèle (environ 49 Mo)." : "Tu peux réessayer ; l'appli compte comme avant.");
+  } finally { avisEnCours = false; b.disabled = !!(lot && !lot.running && lot.k !== lot.items.length - 1); }
+};
 
 export { currentShots, photosDeLaSeance, surAvantPhoto, surRefresh, fit, lot, lotEnd, lotShow, makeSample, occupe, refresh, renderSeries, resize, setImage, stage, toScreen };
