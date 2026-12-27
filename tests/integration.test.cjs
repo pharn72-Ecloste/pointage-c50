@@ -804,3 +804,67 @@ test("v52 : un cercle en pointillé se confirme d'un toucher (✓ ou toucher en 
   assert.deepEqual(erreurs, []);
   await contexte.close();
 });
+
+/** v53 : charge une photo du banc par la galerie. @param {import("playwright").Page} page @param {string} f @param {string} coups */
+async function photoBanc(page, f, coups) {
+  await page.fill("#fShots", coups); await page.locator("#fShots").blur();
+  await page.setInputFiles("#fileGal", path.join(RACINE, "tests/photos", f));
+  await page.waitForFunction(() => { const e = /** @type {{ sample: boolean, holes: unknown[] } | undefined} */ (window.__c50?.state); return !!e && !e.sample && e.holes.length > 0; }, null, { timeout: PRET_MS });
+  await page.waitForTimeout(500);
+}
+/** v53 : lance le second avis et attend sa fin. @param {import("playwright").Page} page */
+async function secondAvis(page) {
+  await page.click("#bAvis");
+  await page.waitForFunction(() => { const b = document.getElementById("bAvis"); return b instanceof HTMLButtonElement && !b.disabled && /Second avis/.test(document.getElementById("hint")?.textContent || ""); }, null, { timeout: 120000 });
+  return page.evaluate(() => { const e = /** @type {{ holes: { avis?: string }[], avisOublis?: unknown[] }} */ (window.__c50?.state);
+    return { trous: e.holes.length, doutes: e.holes.filter(h => h.avis === "doute").length, recentrer: e.holes.filter(h => h.avis === "recentrer").length,
+      oublis: (e.avisOublis || []).length, total: document.getElementById("sTot")?.textContent || "", hint: document.getElementById("hint")?.textContent || "" }; });
+}
+
+test("v53 : second avis sur la photo du 13/12 (jamais vue du modèle) : propositions comme la maquette, rien ne change sans réponse", async () => {
+  const { contexte, page, erreurs } = await ouvrir();
+  await photoBanc(page, "2026-12-13_photo1.jpg", "15");
+  const avant = await page.evaluate(() => ({ n: /** @type {{ holes: unknown[] }} */ (window.__c50?.state).holes.length, total: document.getElementById("sTot")?.textContent || "" }));
+  const r = await secondAvis(page);
+  // mesure du 27/12 (maquette validée) : 3 trous peut-être oubliés, 4 douteux, 1 à recentrer
+  assert.deepEqual([r.oublis, r.doutes, r.recentrer], [3, 4, 1], r.hint);
+  assert.equal(r.trous, avant.n); assert.equal(r.total, avant.total);   // le score reste celui de l'appli
+  assert.match(await page.textContent("#douteBox") || "", /Second avis : 8 à examiner.*Trou peut-être oublié.*douteux.*à recentrer/s);
+  // « oui » à un trou oublié, par un toucher sur son cercle : il est ajouté et compté
+  await page.locator("#cv").scrollIntoViewIfNeeded();
+  const p = await page.evaluate(() => { const c = /** @type {{ state: { avisOublis: {x: number, y: number}[] }, toScreen: (p: {x: number, y: number}) => {x: number, y: number} }} */ (/** @type {unknown} */ (window.__c50)); return c.toScreen(c.state.avisOublis[0]); });
+  const box = await page.locator("#cv").boundingBox(); assert.ok(box);
+  await page.mouse.click(box.x + p.x, box.y + p.y);
+  assert.equal(await page.isVisible("#avisPop"), true);
+  assert.match(await page.textContent("#avisQ") || "", /trou que l'appli n'a pas compté/);
+  await page.click("#avisOui");
+  assert.equal(await page.evaluate(() => /** @type {{ holes: unknown[] }} */ (window.__c50?.state).holes.length), avant.n + 1);
+  // « non » à un trou douteux, depuis la liste : il est retiré
+  await page.click('#douteBox button[aria-label="Non, retirer"]');
+  assert.equal(await page.evaluate(() => /** @type {{ holes: unknown[] }} */ (window.__c50?.state).holes.length), avant.n);
+  // « Annuler » remet le trou et sa question
+  await page.click("#bUndo");
+  assert.equal(await page.evaluate(() => /** @type {{ holes: { avis?: string }[] }} */ (window.__c50?.state).holes.filter(t => t.avis === "doute").length), 4);
+  // une nouvelle détection efface le second avis (il ne vaut que pour les trous qu'il a jugés)
+  await page.click("#bDetect");
+  assert.deepEqual(await page.evaluate(() => { const e = /** @type {{ holes: { avis?: string }[], avisOublis?: unknown[] }} */ (window.__c50?.state); return [e.holes.filter(t => t.avis).length, (e.avisOublis || []).length]; }), [0, 0]);
+  assert.deepEqual(erreurs, []);
+  await contexte.close();
+});
+
+test("v53 : second avis hors ligne après un premier usage en ligne (modèle gardé dans son cache, qui survit aux mises à jour)", async () => {
+  const { contexte, page, erreurs } = await ouvrir();
+  await swActif(page); await page.reload(); await appliPrete(page);
+  await photoBanc(page, "2026-12-24_photo1.jpg", "10");
+  const enLigne = await secondAvis(page);
+  assert.doesNotMatch(enLigne.hint, /indisponible/);
+  assert.ok(await page.evaluate(() => caches.has("pointage-c50-modele-1")));
+  await contexte.setOffline(true);
+  await page.reload(); await appliPrete(page);
+  await photoBanc(page, "2026-12-24_photo1.jpg", "10");
+  const horsLigne = await secondAvis(page);
+  assert.doesNotMatch(horsLigne.hint, /indisponible/);
+  assert.deepEqual([horsLigne.oublis, horsLigne.doutes, horsLigne.recentrer], [enLigne.oublis, enLigne.doutes, enLigne.recentrer]);
+  assert.deepEqual(erreurs, []);
+  await contexte.close();
+});

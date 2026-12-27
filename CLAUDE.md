@@ -27,8 +27,9 @@ pas à pas, sans jargon, et propose toujours le chemin le plus simple.
 | Fichier | Rôle |
 |---|---|
 | `index.html` | HTML et CSS de l'application ; charge le JavaScript par `<script type="module" src="src/main.js">`. |
-| `src/*.js` | Depuis la v38, le JavaScript en modules natifs, sans compilation : `commun` (constantes, `$`, `state`, `ls`), `score` (points, statistiques), `calage`, `detection`, `series` (recalage entre photos, contrôle par la photo précédente), `interface` (dessin, saisie, import par lot), `donnees` (`esc`, `nettoieSeance`, testables sous Node), `historique` (tireurs, réglages, stockage, historique, export, import), `longue-vue`, `stand` (v44 : barre au pouce en bas de l'écran du téléphone, écran gardé allumé), `partage` (v48 : « Partager cette séance »), `rapport` (v52 : rapport PDF d'une page écrit à la main, sans bibliothèque, testable sous Node), `main` (démarrage, `window.__c50` pour les tests). Un module ne peut pas réaffecter la variable d'un autre : passer par une fonction (`setInk`, `setLvColLast`). |
-| `sw.js` | Service worker : cache pour le fonctionnement hors ligne. Depuis la v39, la page et ses modules forment une « coquille » mise à jour d'un seul bloc : à chaque ouverture en ligne, les 14 fichiers sont téléchargés (13 avant la v52, 12 avant la v48, 11 avant la v44) ; s'ils arrivent tous en moins de 3 s, ils remplacent la coquille, sinon la page et tous ses modules viennent de la précédente. **Tout nouveau module doit être ajouté à `MODULES`** (vérifié par `tests/unit/regles.test.js` et par le test hors ligne). |
+| `src/*.js` | Depuis la v38, le JavaScript en modules natifs, sans compilation : `commun` (constantes, `$`, `state`, `ls`), `score` (points, statistiques), `calage`, `detection`, `series` (recalage entre photos, contrôle par la photo précédente), `interface` (dessin, saisie, import par lot), `donnees` (`esc`, `nettoieSeance`, testables sous Node), `historique` (tireurs, réglages, stockage, historique, export, import), `longue-vue`, `stand` (v44 : barre au pouce en bas de l'écran du téléphone, écran gardé allumé), `partage` (v48 : « Partager cette séance »), `rapport` (v52 : rapport PDF d'une page écrit à la main, sans bibliothèque, testable sous Node), `avis` (v53 : règles du second avis, testables sous Node), `second-avis` (v53 : modèle YOLOX chargé à la demande), `main` (démarrage, `window.__c50` pour les tests). Un module ne peut pas réaffecter la variable d'un autre : passer par une fonction (`setInk`, `setLvColLast`). |
+| `sw.js` | Service worker : cache pour le fonctionnement hors ligne. Depuis la v39, la page et ses modules forment une « coquille » mise à jour d'un seul bloc : à chaque ouverture en ligne, les 16 fichiers sont téléchargés (14 avant la v53, 13 avant la v52, 12 avant la v48, 11 avant la v44) ; s'ils arrivent tous en moins de 3 s, ils remplacent la coquille, sinon la page et tous ses modules viennent de la précédente. **Tout nouveau module doit être ajouté à `MODULES`** (vérifié par `tests/unit/regles.test.js` et par le test hors ligne). |
+| `modele/` | v53, second avis : `yolox-c50.onnx` (YOLOX-S, Apache 2.0, réentraîné sur les photos du banc et des camarades, entrée 1280 px, 34 Mo) et `ort/` (ONNX Runtime Web 1.31.1, MIT : `ort.wasm.min.js`, `ort-wasm-simd-threaded.mjs` et `.wasm`, 14 Mo). Rien n'est téléchargé avant le premier « Second avis » ; ensuite le service worker les garde dans le cache `pointage-c50-modele-1`, qui survit aux mises à jour (à renommer si le modèle change). Provenance et licences : `modele/LISEZMOI.md`. |
 | `manifest.webmanifest`, `icon-*.png`, `apple-touch-icon.png` | Installation comme appli (PWA). |
 | `outils/partage.cjs` | v48 : déballe un fichier « Partager cette séance » reçu d'un tireur en photos JPEG et en `verite-<date>.json`, à contrôler avant l'ajout au banc. |
 | `tests/detection.test.cjs` | Test de non-régression de la détection (`npm run banc`). Depuis la v38, l'appli est servie en http par `tests/serveur.cjs` : les modules ne se chargent pas en `file://`. |
@@ -52,8 +53,8 @@ puis propose la fusion.
 
 À chaque livraison :
 
-1. Incrémente le numéro de version affiché sous le titre : cherche `· v52` dans `src/historique.js`.
-2. Incrémente le nom du cache dans `sw.js` (`pointage-c50-v52`). Un test vérifie que les deux numéros sont égaux.
+1. Incrémente le numéro de version affiché sous le titre : cherche `· v53` dans `src/historique.js`.
+2. Incrémente le nom du cache dans `sw.js` (`pointage-c50-v53`). Un test vérifie que les deux numéros sont égaux.
 3. Dis à l'utilisateur quel numéro il doit lire sur son téléphone pour confirmer la mise à jour.
 
 Les séances sont stockées dans le `localStorage` du téléphone (`c50_seances`, `c50_settings`,
@@ -359,6 +360,21 @@ réécrire la référence pour faire passer un test, c'est perdre le garde-fou.
   cadre « À vérifier », ✓ rend le cercle plein (comme un déplacement), ✕ retire l'impact ; en mode Déplacer, toucher un cercle en
   pointillé sans le glisser le confirme. Le coup comptait déjà : total inchangé. La barre Stand ne compte toujours que les coups
   près d'un cordon (les trous découpés d'un groupement serré l'auraient gonflée : 4 sur la photo 1 du 20/11).
+
+- Second avis (v53, bouton « Second avis » sous la photo) : un modèle YOLOX entraîné sur les cibles du banc relit la photo dans le
+  téléphone et la compare aux trous de l'appli (`src/avis.js`, `src/second-avis.js`). Trou « peut-être oublié » (cercle orange « + »,
+  pas compté) : détection de confiance ≥ 0,6 à plus de 3 mm de tout trou ; trou « douteux » (jaune « ? », compté) : trou de la série
+  en cours, non posé à la main, sans détection ≥ 0,1 à 3 mm ; un douteux et un oublié à moins de 6 mm deviennent un trou « à recentrer »
+  (violet, flèche). Chaque proposition attend un oui ou un non (toucher sur le cercle, ou liste « Second avis » du cadre « À vérifier ») ;
+  rien ne change sans réponse, « Annuler » revient en arrière, une nouvelle détection ou une autre photo efface le second avis.
+  Mesuré le 27/12/2026 hors de l'appli (Python, mêmes règles) : 13 photos jamais vues du modèle (154 trous), appli seule 129 justes et
+  19 en trop, après les réponses 151 et 1 ; reste du banc jugé par 3 modèles entraînés chacun sans les séances jugées (dernière photo de
+  chaque séance) : 23/10 30 sur 30 et 0 en trop, 06/11 29 sur 30 et 0, 01/11 une seule fausse alerte sur 5 photos. Dans l'appli
+  (Chromium), photo du 13/12 : 3 oubliés, 4 douteux, 1 à recentrer, comme la maquette (test d'intégration). Temps : 3,3 s par photo dans
+  Chromium de bureau sur un cœur, 5,3 s mesurés sur le S21 avec la page d'essai ; mémoire stable sur 10 photos de suite (tampon et
+  canvas réutilisés). Premier usage : environ 49 Mo à télécharger avec du réseau. GitHub Pages n'est pas isolé (cross-origin) : un
+  seul cœur. Le modèle a vu les séances d'entraînement : ses chiffres sur ces photos-là sont optimistes. Jamais essayé au stand ni dans
+  l'appli sur le S21 : à confirmer par l'utilisateur.
 
 ## À ne jamais faire
 

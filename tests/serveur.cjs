@@ -9,6 +9,8 @@ const http = require("node:http"), fs = require("node:fs/promises"), path = requ
 const TYPES = {
   ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".json": "application/json",
   ".webmanifest": "application/manifest+json", ".png": "image/png", ".jpg": "image/jpeg", ".css": "text/css",
+  // v53 : moteur du second avis (modele/ort/), types servis par GitHub Pages
+  ".mjs": "text/javascript; charset=utf-8", ".wasm": "application/wasm",
 };
 
 /**

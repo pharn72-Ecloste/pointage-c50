@@ -839,6 +839,26 @@ sans rien de son code. Choix de l'utilisateur (carte « A et B », 26/12). La d�
   20/11 (trous découpés).
 - Note du tableau Impacts corrigée : « ≈ » signale un bord à moins de 1 mm d'un cordon depuis la v43 (le texte disait 0,4 mm).
 
+## v53 (27/12/2026) : bouton « Second avis » (modèle YOLOX dans le téléphone)
+
+Choix de l'utilisateur (carte « v53 », 27/12, après la maquette validée en fond noir). YOLOv8 écarté pour sa licence (AGPL, poids
+compris) ; YOLOX-S (Apache 2.0) réentraîné sur le PC de l'utilisateur, export ONNX, moteur ONNX Runtime Web 1.31.1 (MIT) en
+WebAssembly seul (WebGL refusé par le S21). La détection de l'appli ne change pas : banc identique à la v52.
+
+- `src/avis.js` (pur, testé sous Node) : décodage de la sortie YOLOX (confiance objet × classe, NMS 0,5, retour à l'échelle de la
+  photo) et règles mesurées : oublié ≥ 0,6 à plus de 3 mm de tout trou ; douteux = trou jugeable (série en cours, pas posé à la main)
+  sans détection ≥ 0,1 à 3 mm ; douteux + oublié à moins de 6 mm = un seul trou « à recentrer » (corrige le doublon de la maquette).
+- `src/second-avis.js` : charge `modele/` à la demande (rien au démarrage), progression du téléchargement, session gardée, tampon
+  d'entrée et canvas réutilisés (mémoire stable sur 10 photos de suite), sorties libérées.
+- `interface.js` : cercles en pointillé aux couleurs du second avis (orange « + », jaune « ? », violet « ↔ » avec flèche), petit cercle
+  pour les oubliés (la maquette chargeait trop le centre), question oui / non au toucher (`#avisPop`) et liste dans « À vérifier ».
+  Rien n'est compté sans réponse ; « Annuler » ; une nouvelle détection, « Effacer » ou une autre photo effacent le second avis.
+- `sw.js` : `modele/` en cache d'abord dans `pointage-c50-modele-1`, gardé à l'activation des versions suivantes ; erreurs de quota
+  ignorées (le second avis retélécharge alors). `tests/serveur.cjs` sert `.mjs` et `.wasm` avec le bon type.
+- Tests : unitaires (règles, décodage), intégration (photo du 13/12 : 3 oubliés, 4 douteux, 1 à recentrer comme la maquette ; oui au
+  toucher, non dans la liste, annuler, effacement à la redétection ; hors ligne après un premier usage, mêmes propositions).
+- Non vérifié : dans l'appli sur le S21 (5,3 s mesurés avec la page d'essai), au stand, et la place libre du téléphone pour 49 Mo.
+
 ## Pistes d'évolution
 
 L'utilisateur a dit avoir des idées d'évolution sans les avoir encore détaillées : demande-les lui avant de
