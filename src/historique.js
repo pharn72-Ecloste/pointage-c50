@@ -147,7 +147,7 @@ async function initStore(){
   }
   await reprendBrouillon();
 }
-const LIGNE_LOCALE = "Données enregistrées sur cet appareil · v54";
+const LIGNE_LOCALE = "Données enregistrées sur cet appareil · v55";
 /** Numéro de version affiché sous le titre (v48 : écrit aussi dans un fichier partagé). */
 const versionAppli = () => (LIGNE_LOCALE.match(/v\d+/) || [""])[0];
 // v36 : écrit l'historique ; si le navigateur refuse (stockage plein, désactivé, nettoyé), le dit au lieu de répondre « enregistré ».
@@ -309,6 +309,9 @@ function sessionStats(s){ return {...computeStats(toPts(s.shots), Number(s.calib
 /** @type {string | number | null} */ let selectedId = null;
 /** @type {number | null} */ let delSerie = null;
 let confirmDel = false, editInfo = false;   // delSerie : série dont on confirme la suppression
+// v55 : sous le tableau, « Une séance » (détail de la séance choisie, flèches ◀ ▶) ou « Nuage cumulé » (coups de plusieurs séances).
+let vueNuage = false, nuageCouleurs = false;
+/** @type {number} 0 : toutes les séances comptées */ let nuageN = 10;
 /** @param {HTMLSelectElement} el @param {unknown[]} values @param {string} label */
 function fillSelect(el, values, label){
   const cur = el.value; el.innerHTML = `<option value="">${label}</option>` + values.map(v=>`<option value="${esc(v)}">${esc(v)}</option>`).join("");
@@ -349,8 +352,26 @@ function renderHistory(){
   $("histBody").innerHTML = list.slice().reverse().map(st => { const s = st.s;
     return `<tr data-id="${esc(s.id)}" aria-selected="${s.id===selectedId}"><td>${esc(fmtDate(s.date))}</td><td>${plusieurs && !$("hTireur").value ? `<b>${esc(tireurOf(s))}</b> · ` : ""}${esc(s.arme)}</td><td>${esc(s.mun||"–")}</td><td>${esc(s.distanceM)} m</td><td>${st.n}</td><td>${st.total}</td><td>${st.n?fmt(st.avg,2):"–"}</td><td>${fmt(st.sdx,1)}</td><td>${fmt(st.sdy,1)}</td><td>${fmt(st.sdr,1)}</td><td>${fmt(st.toMoa(st.sdr),2)}</td><td>${fmt(st.off,1)}</td><td>${(()=>{const f=analyzeFliers(toPts(s.shots), Number(s.caliberMm), Number(s.distanceM), $("fHand").value); return f?f.fliers.length:"–";})()}</td></tr>`;
   }).join("") || `<tr><td colspan="13" class="empty" style="font-family:var(--body)">Aucune séance enregistrée pour ce filtre. Analyse une cible puis « Enregistrer dans l'historique ».</td></tr>`;
-  document.querySelectorAll("#histBody tr[data-id]").forEach(tr => { if (tr instanceof HTMLElement) tr.onclick = () => { selectedId = selectedId===tr.dataset.id ? null : tr.dataset.id ?? null; confirmDel=false; delSerie=null; editInfo=false; renderHistory(); }; });
-  renderDetail();
+  document.querySelectorAll("#histBody tr[data-id]").forEach(tr => { if (tr instanceof HTMLElement) tr.onclick = () => { selectedId = selectedId===tr.dataset.id ? null : tr.dataset.id ?? null; confirmDel=false; delSerie=null; editInfo=false; vueNuage=false; renderHistory(); }; });
+  $("hVueS").setAttribute("aria-pressed", String(!vueNuage)); $("hVueN").setAttribute("aria-pressed", String(vueNuage));
+  if (vueNuage) renderNuage(list.map(st => st.s)); else renderDetail();
+}
+$("hVueS").onclick = () => { vueNuage = false; renderHistory(); };
+$("hVueN").onclick = () => { vueNuage = true; renderHistory(); };
+/** Séance affichée dans le détail : passe à une autre séance du filtre (flèches, glissement du doigt). @param {Seance} s */
+function montreSeance(s){ selectedId = s.id; confirmDel = false; delSerie = null; editInfo = false; renderHistory(); }
+/**
+ * v55 : « Compter dans le nuage ». Champ facultatif horsNuage (true seulement) : une séance sans ce champ, donc toute séance
+ * d'avant la v55, est comptée. Même écriture que « Modifier les informations ».
+ * @param {Seance} s @param {boolean} compte
+ * @returns {Promise<boolean>} faux si l'écriture a échoué
+ */
+async function compteDansNuage(s, compte){
+  try {
+    if (store.kind === "db"){ const doc = sansId({...s}); if (compte) delete doc.horsNuage; else doc.horsNuage = true; await store.db.collection("seances").doc(String(s.id)).set(doc); return true; }
+    if (compte) delete s.horsNuage; else s.horsNuage = true;
+    return persistSessions();
+  } catch(e){ return false; }
 }
 // comparaison des munitions : écart-type radial mis en commun, en MOA pour mélanger les distances
 // Comparaison des munitions : seulement entre séances d'une même arme et d'un même tireur. Comparer une carabine en
@@ -500,11 +521,94 @@ function plotSVG(st){
   if (st.n) h += `<path d="M${mx-ext/25},${-my}h${ext/12.5}M${mx},${-my-ext/25}v${ext/12.5}" stroke="#FF6B2C" stroke-width="${sw*2.2}"/>`;
   return h + `</svg>`;
 }
+// ---------- v55 : nuage cumulé ----------
+// Additionne les coups de plusieurs séances d'un même tireur, d'une même arme et d'une même distance : additionner une carabine
+// et un pistolet, 15 et 25 m, ou deux tireurs mesurerait l'arme, la distance ou le tireur, pas le tir. Si le filtre en mélange,
+// l'appli propose les combinaisons au lieu de dessiner. Seules les N dernières séances comptées (horsNuage absent) entrent.
+// R50, R90 et écart-type : computeStats, comme pour une séance. Les coups non localisés ne sont jamais enregistrés : absents ici.
+/** @param {Seance} s */
+const cleNuage = s => [tireurOf(s), s.arme || "", String(s.distanceM ?? "")].join("\u0001");
+/** @param {Seance[]} liste séances du filtre, de la plus ancienne à la plus récente */
+function renderNuage(liste){
+  const box = $("detail");
+  if (!liste.length){ box.innerHTML = `<p class="note" style="margin:8px 14px 14px">Aucune séance pour ce filtre.</p>`; return; }
+  /** @type {Map<string, Seance[]>} */ const g = new Map();
+  liste.forEach(s => { const k = cleNuage(s), e = g.get(k); if (e) e.push(s); else g.set(k, [s]); });
+  if (g.size > 1){
+    const n = /** @param {(s: Seance) => unknown} f */ f => new Set(liste.map(f)).size;
+    const nT = n(tireurOf), nA = n(s => s.arme || ""), nD = n(s => String(s.distanceM ?? ""));
+    const quoi = [nT > 1 ? `${nT} tireurs` : "", nA > 1 ? `${nA} armes` : "", nD > 1 ? `${nD} distances` : ""].filter(Boolean).join(", ");
+    const combos = [...g.values()].sort((a, b) => b.length - a.length);
+    box.innerHTML = `<div class="nuage"><div class="warnbox nwarn" style="margin-top:0"><b>Ce filtre mélange ${quoi}.</b> Additionner leurs coups mesurerait l'arme ou la distance, pas ton tir. Choisis ce que tu veux cumuler :
+      ${combos.map((ss, k) => { const s = ss[0], nc = ss.reduce((a, x) => a + x.shots.length, 0);
+        return `<button class="chip" data-combo="${k}">${esc(tireurOf(s))} · ${esc(s.arme || "arme non notée")} · ${esc(s.distanceM ?? "?")} m <span class="muted">· ${ss.length} séance${ss.length > 1 ? "s" : ""}, ${nc} coup${nc > 1 ? "s" : ""}</span></button>`; }).join("")}</div></div>`;
+    box.querySelectorAll("[data-combo]").forEach(b => { if (b instanceof HTMLElement) b.onclick = () => {
+      const s = combos[Number(b.dataset.combo)][0];
+      $("hTireur").value = tireurOf(s); $("hArme").value = String(s.arme ?? ""); $("hDist").value = String(s.distanceM ?? ""); $("hMun").value = "";
+      renderHistory(); }; });
+    return;
+  }
+  const comptees = liste.filter(s => s.horsNuage !== true), prises = nuageN ? comptees.slice(-nuageN) : comptees;
+  const der = prises[prises.length - 1], ref = der || liste[liste.length - 1];
+  const cal = Number(ref.caliberMm), dist = Number(ref.distanceM);
+  const pts = prises.flatMap(s => toPts(s.shots)), st = computeStats(pts, cal, dist), nc = pts.length;
+  const muns = [...new Set(prises.map(s => s.mun || "").filter(Boolean))];
+  const mm = /** @param {number | undefined} v */ v => `${fmt(v, 1)} mm${st.toMoa(v) != null ? ` · ${fmt(st.toMoa(v), 2)} MOA` : ""}`;
+  box.innerHTML = `<div class="nuage">
+    <div class="nchips"><span class="muted" style="font-size:12px;font-weight:600;width:100%">Cumuler</span>${/** @type {[number, string][]} */ ([[5, "5 dernières"], [10, "10 dernières"], [0, "Toutes"]]).map(([n, l]) => `<button class="chip" data-n="${n}" aria-pressed="${nuageN === n}">${l}</button>`).join("")}</div>
+    <div class="hsum"><div><span>Impacts</span><strong>${nc}</strong></div><div><span>Séances</span><strong>${prises.length}</strong></div><div><span>Période</span><strong style="font-size:12px">${der ? esc(fmtDate(prises[0].date).slice(0, 5)) + " → " + esc(fmtDate(der.date).slice(0, 5)) : "–"}</strong></div></div>
+    ${nc ? `<div>${nuageSVG(prises, st, cal)}</div>
+    <div class="nleg"><span><i></i>R50 : ${fmt(st.r50, 1)} mm</span><span><i class="d"></i>R90 : ${fmt(st.r90, 1)} mm</span><span style="color:#FF6B2C">✛ PMI</span>${nuageCouleurs ? "" : `<span style="color:#2CC3D8">○ séances</span><span style="color:#F06A30">○ dernière</span>`}</div>
+    <label class="nopt"><input type="checkbox" id="nCoul" ${nuageCouleurs ? "checked" : ""}> Une couleur par séance</label>
+    <table class="disp"><tbody>
+      <tr><td>PMI H</td><td>${sgn(st.mx, 1)} mm</td></tr><tr><td>PMI V</td><td>${sgn(st.my, 1)} mm</td></tr>
+      <tr><td>Écart-type radial</td><td>${mm(st.sdr)}</td></tr><tr><td>R50 · 50 % des coups</td><td>${mm(st.r50)}</td></tr><tr><td>R90 · 90 % des coups</td><td>${mm(st.r90)}</td></tr>
+    </tbody></table>` : `<p class="note">Aucune séance comptée : coche au moins une séance ci-dessous.</p>`}
+    ${muns.length > 1 ? `<p class="note">Munitions mélangées : ${muns.map(esc).join(", ")}. Le filtre « Munition » n'en garde qu'une.</p>` : ""}
+    <h3 style="font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);font-weight:600;margin:14px 0 4px">Séances additionnées</h3>
+    ${liste.slice().reverse().map(s => { const dans = prises.includes(s);
+      return `<label class="nrow${dans ? "" : " off"}"><input type="checkbox" data-nid="${esc(String(s.id))}" ${s.horsNuage === true ? "" : "checked"}><span style="font-family:var(--mono)">${esc(fmtDate(s.date))}</span>${!dans && s.horsNuage !== true ? `<span class="ntag">hors des ${nuageN} dernières</span>` : ""}<span class="n">${s.shots.length} coup${s.shots.length > 1 ? "s" : ""}</span></label>`; }).join("")}
+    <p class="note">Décocher une séance (tir « fun », essai, autre position) la retire du nuage. Elle reste dans l'historique.</p>
+    <div class="msg" id="nMsg"></div></div>`;
+  box.querySelectorAll("[data-n]").forEach(b => { if (b instanceof HTMLElement) b.onclick = () => { nuageN = Number(b.dataset.n); renderNuage(liste); }; });
+  const nCoul = $dyn("nCoul"); if (nCoul instanceof HTMLInputElement) nCoul.onchange = () => { nuageCouleurs = nCoul.checked; renderNuage(liste); };
+  box.querySelectorAll("input[data-nid]").forEach(c => { if (c instanceof HTMLInputElement) c.onchange = async () => {
+    const s = liste.find(x => String(x.id) === c.dataset.nid); if (!s) return;
+    if (await compteDansNuage(s, c.checked)){ if (store.kind !== "db") renderNuage(liste); }
+    else { c.checked = !c.checked; const m = $dyn("nMsg"); if (m){ m.className = "msg err"; m.textContent = "Échec de l'enregistrement. Réessaie."; } } }; });
+}
+/**
+ * Carte du nuage : même cible que plotSVG ; coups en cyan, ceux de la dernière séance en orange (ou une couleur par séance),
+ * cercles R50 (plein) et R90 (pointillé) autour du PMI.
+ * @param {Seance[]} prises @param {Stats} st @param {number} cal
+ */
+function nuageSVG(prises, st, cal){
+  const all = prises.flatMap(s => toPts(s.shots)), mx = st.mx ?? NaN, my = st.my ?? NaN;
+  const ext = Math.max(40, ...all.map(p => Math.max(Math.abs(p.x), Math.abs(p.y)) + (Number(cal) || 9))) * 1.1, sw = ext/150;
+  let h = `<svg viewBox="${-ext} ${-ext} ${2*ext} ${2*ext}" role="img" aria-label="Nuage des impacts"><rect x="${-ext}" y="${-ext}" width="${2*ext}" height="${2*ext}" fill="#E3D8C0"/>`;
+  h += `<circle cx="0" cy="0" r="${R_BLACK}" fill="#1b1b1b"/>`;
+  for (let k=1;k<=10;k++){ const R=(11-k)*ZONE_W; if (R>ext*1.5) continue; h += `<circle cx="0" cy="0" r="${R}" fill="none" stroke="${R<=R_BLACK?"#cfc6b2":"#1b1b1b"}" stroke-width="${sw}"/>`; }
+  h += `<circle cx="0" cy="0" r="${R_X}" fill="none" stroke="#cfc6b2" stroke-width="${sw*0.7}"/>`;
+  const fin = all.length > 120, der = prises[prises.length - 1];
+  prises.forEach((s, j) => { const c = nuageCouleurs ? serColor(j) : s === der ? "#F06A30" : "#2CC3D8", r = (Number(s.caliberMm) || 9)/2;
+    toPts(s.shots).forEach(p => { h += `<circle cx="${p.x.toFixed(1)}" cy="${(-p.y).toFixed(1)}" r="${r}" fill="${c}30" stroke="${c}" stroke-width="${sw*(fin?1:1.5)}"/>`; }); });
+  if (st.n >= 2){
+    h += `<circle cx="${mx}" cy="${-my}" r="${st.r50}" fill="none" stroke="#FF6B2C" stroke-width="${sw*2.4}"/>`;
+    h += `<circle cx="${mx}" cy="${-my}" r="${st.r90}" fill="none" stroke="#FF6B2C" stroke-width="${sw*2}" stroke-dasharray="${sw*6} ${sw*4}"/>`; }
+  if (st.n) h += `<path d="M${mx-ext/22},${-my}h${ext/11}M${mx},${-my-ext/22}v${ext/11}" stroke="#FF6B2C" stroke-width="${sw*3}"/>`;
+  return h + `</svg>`;
+}
 function renderDetail(){
   const box = $("detail"), s = store.sessions.find(x=>x.id===selectedId);
-  if (!s){ box.innerHTML = ""; return; }
-  const st = sessionStats(s);
-  box.innerHTML = `<div class="detail"><div>${plotSVG(st)}</div><div>
+  if (!s){ box.innerHTML = store.sessions.length ? `<p class="note" style="margin:8px 14px 14px">Touche une ligne du tableau pour voir sa cible. Les flèches ◀ ▶ passent ensuite d'une séance à l'autre du filtre.</p>` : ""; return; }
+  const st = sessionStats(s), liste = filtered(), i = liste.indexOf(s);
+  box.innerHTML = `<div class="detail"><div>
+    <div class="hnav"><button class="arr" id="bPrevS" aria-label="Séance précédente" ${i > 0 ? "" : "disabled"}>◀</button>
+      <div class="lab"><b>${esc(fmtDate(s.date))}</b><span>${i >= 0 ? `séance ${i+1} sur ${liste.length} du filtre` : "hors du filtre"}</span></div>
+      <button class="arr" id="bNextS" aria-label="Séance suivante" ${i >= 0 && i < liste.length-1 ? "" : "disabled"}>▶</button></div>
+    <div class="hplot" id="dPlot">${plotSVG(st)}</div>
+    <label class="nopt"><input type="checkbox" id="dNuage" ${s.horsNuage === true ? "" : "checked"}> Compter cette séance dans le nuage</label>
+    <div class="msg" id="dNuageMsg"></div></div><div>
     <h2 style="font-family:var(--display);font-weight:600;font-size:20px;margin:0 0 4px;text-transform:uppercase;letter-spacing:.04em">${esc(fmtDate(s.date))} · ${esc(s.arme)} · ${esc(s.distanceM)} m</h2>
     <p class="muted" style="margin:0 0 4px">Tireur : <b>${esc(tireurOf(s))}</b></p>
     <p class="muted" style="margin:0 0 10px">${esc(s.calibre||"")}${s.mun?` · ${esc(s.mun)}`:""}${s.pos?` · ${esc(s.pos)}`:""} · ${st.n} coups · ${st.total} pts (${fmt(st.dec,1)}) · ${st.x} X${s.v0?` · ${fmt(s.v0,0)} m/s${s.vsd?` (σ ${fmt(s.vsd,1)})`:""}`:""}${s.note?` · ${esc(s.note)}`:""}</p>
@@ -533,6 +637,18 @@ function renderDetail(){
   renderSeries(toPts(s.shots), s.shots.map(p=>p[2]||0), Number(s.caliberMm), Number(s.distanceM), $type("dSer", HTMLElement), $type("dSerBody", HTMLElement), $type("dSerMsg", HTMLElement), s.series);
   // munition, position, chronographe et note restent modifiables après l'enregistrement : une faute de saisie ne
   // demande pas de refaire la détection. Calibre, distance et impacts ne changent pas (ils fixent points et MOA).
+  const bPrevS = $dyn("bPrevS"), bNextS = $dyn("bNextS"), dPlot = $dyn("dPlot"), dNuage = $dyn("dNuage");
+  if (bPrevS) bPrevS.onclick = () => { if (i > 0) montreSeance(liste[i-1]); };
+  if (bNextS) bNextS.onclick = () => { if (i >= 0 && i < liste.length-1) montreSeance(liste[i+1]); };
+  // glisser le doigt sur la cible : vers la gauche, séance suivante ; vers la droite, précédente (comme les flèches)
+  if (dPlot){ let x0 = /** @type {number | null} */ (null);
+    dPlot.onpointerdown = e => { x0 = e.clientX; };
+    dPlot.onpointercancel = () => { x0 = null; };
+    dPlot.onpointerup = e => { if (x0 == null) return; const dx = e.clientX - x0; x0 = null; if (Math.abs(dx) < 50 || i < 0) return;
+      const j = i + (dx < 0 ? 1 : -1); if (j >= 0 && j < liste.length) montreSeance(liste[j]); }; }
+  if (dNuage instanceof HTMLInputElement) dNuage.onchange = async () => {
+    const ok = await compteDansNuage(s, dNuage.checked);
+    if (!ok){ dNuage.checked = !dNuage.checked; const m = $dyn("dNuageMsg"); if (m){ m.className = "msg err"; m.textContent = "Échec de l'enregistrement. Réessaie."; } } };
   const bRapH = $dyn("bRapH"); if (bRapH) bRapH.onclick = () => telechargeRapport(s, tireurOf(s), 0, $type("rapHMsg", HTMLElement));
   const bInfo = $dyn("bInfo"); if (bInfo) bInfo.onclick = () => { editInfo = true; confirmDel = false; renderDetail(); };
   const bInfoNo = $dyn("bInfoNo"); if (bInfoNo) bInfoNo.onclick = () => { editInfo = false; renderDetail(); };

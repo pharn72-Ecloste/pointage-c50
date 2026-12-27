@@ -859,6 +859,16 @@ WebAssembly seul (WebGL refusé par le S21). La détection de l'appli ne change 
   toucher, non dans la liste, annuler, effacement à la redétection ; hors ligne après un premier usage, mêmes propositions).
 - Non vérifié : dans l'appli sur le S21 (5,3 s mesurés avec la page d'essai), au stand, et la place libre du téléphone pour 49 Mo.
 
+## v55 (27/12/2026) : flèches entre séances et nuage cumulé dans l'historique
+
+Demande de l'utilisateur : faire défiler les séances depuis la cible de l'historique et additionner les impacts en un nuage.
+Maquette d'abord (fond sombre, 360 px, vraies séances du banc ; un écran de 300 impacts inventés pour juger la lisibilité),
+validée telle quelle avec trois choix : case « Compter dans le nuage » par séance (`horsNuage: true`, tir « fun » ou essai),
+10 dernières séances par défaut, et pas de nuage quand le filtre mélange tireurs, armes ou distances (boutons par combinaison).
+Sur les vraies séances du X-Five à 25 m (11/10, 01/11, 06/11, 15/11 ; trois à la longue-vue), 80 coups : PMI −18,5 / −2,5 mm,
+R50 51,3 mm, R90 108,4 mm. Écart-type radial de l'appli (√(σH² + σV²)) : 69,8 mm ; la maquette affichait 49,4 mm, calculé à tort
+avec √((σH² + σV²)/2). Détection, score et format des séances inchangés (un champ facultatif ajouté).
+
 ## Pistes d'évolution
 
 L'utilisateur a dit avoir des idées d'évolution sans les avoir encore détaillées : demande-les lui avant de

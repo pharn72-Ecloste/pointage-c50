@@ -57,6 +57,7 @@ function nettoieSeance(raw, couper = true){
     if (typeof v === "string"){ if (couper) doc[k] = v.slice(0, k === "note" ? MAX_NOTE : MAX_TEXTE); }
     else if (fini(v)) doc[k] = String(v); else delete doc[k]; }
   for (const k of ["caliberMm", "distanceM", "v0", "vsd", "clickVal", "createdAt", "v"]) if (k in doc && doc[k] !== null && !fini(doc[k])) delete doc[k];
+  if ("horsNuage" in doc && doc.horsNuage !== true) delete doc.horsNuage;   // v55 : seul true a un sens (absent : comptée)
   const maxS = shots.reduce((m, a) => Math.max(m, a[2] + 1), 1);
   const series = doc.series;
   doc.series = Number.isInteger(series) && fini(series) && series >= maxS && series <= MAX_SERIES ? series : maxS;
