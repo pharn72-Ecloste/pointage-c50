@@ -105,3 +105,36 @@ test("v56 : réglage de la hausse, mêmes mots dans l'onglet Analyse et sous le 
   assert.equal(partHausse(8, 4, true, null), "pas de correction horizontale (8 mm, dans le bruit)");   // pile 2 erreurs-types : bruit
   assert.equal(partHausse(8, null, true, null), "8 mm à gauche");                       // trop peu de coups : pas de test
 });
+
+import { bruitJournees, studentT975 } from "../../src/score.js";
+/** Journée de n coups en carré 3 × 3 autour de (mx, my), pas de 6 mm : écart-type fixe, moyenne exacte. @param {string} jour @param {number} mx @param {number} my @param {number} n */
+const journee = (jour, mx, my, n) => Array.from({length: n}, (_, i) => ({p: {x: mx + ((i % 3) - 1) * 6, y: my + ((Math.floor(i / 3) % 3) - 1) * 6}, j: jour}));
+/** @param {{p: {x: number, y: number}, j: string}[]} g */
+const bruit = g => bruitJournees(g.map(q => q.p), g.map(q => q.j));
+test("v57 : t de Student à 95 %", () => {
+  assert.equal(studentT975(1), 12.706); assert.equal(studentT975(3), 3.182); assert.equal(studentT975(30), 2.042);
+  assert.equal(studentT975(200), 1.96); assert.ok(Number.isNaN(studentT975(0)));
+});
+test("v57 : séances d'un même jour = une journée ; une seule journée, pas de seuil", () => {
+  const b = bruit([...journee("2026-11-15", -39, 49, 15), ...journee("2026-11-15", -40, 48, 15)]);
+  assert.deepEqual(b, {k: 1});
+});
+test("v57 : X-Carry 15 m (PMI de journée +12, +7, +3, +2 mm) : dans le bruit, alors que « 2 erreurs-types » corrigeait", () => {
+  const b = bruit([...journee("2026-10-23", 12, 0, 27), ...journee("2026-10-30", 7, 0, 27), ...journee("2026-11-20", 3, 0, 18), ...journee("2026-12-13", 2, 0, 18)]);
+  assert.ok("seuil" in b); if (!("seuil" in b)) return;
+  assert.equal(b.k, 4); assert.equal(b.seuil, 3.182); assert.equal(b.mx, 6);          // moyenne des journées, pas des coups
+  assert.match(partHausse(b.mx, b.seX, true, 1, b.seuil), /dans le bruit/);
+  assert.doesNotMatch(partHausse(b.mx, b.seX, true, 1), /dans le bruit/);              // l'ancien seuil de 2 conseillait un clic
+});
+test("v57 : X-Five 25 m depuis le 06/11 (+6 mm puis +49 mm en hauteur, 3 séances le 15/11) : 2 journées, dans le bruit", () => {
+  const b = bruit([...journee("2026-11-06", -20, 6, 30), ...journee("2026-11-15", -39, 49, 15), ...journee("2026-11-15", -40, 48, 15), ...journee("2026-11-15", -13, 50, 8)]);
+  assert.ok("seuil" in b); if (!("seuil" in b)) return;
+  assert.equal(b.k, 2); assert.equal(b.seuil, 12.706);
+  assert.match(partHausse(b.mx, b.seX, true, 3, b.seuil), /dans le bruit/);
+  assert.match(partHausse(b.my, b.seY, false, 3, b.seuil), /dans le bruit/);
+});
+test("v57 : des journées qui penchent toutes du même côté donnent un conseil", () => {
+  const b = bruit(["2026-10-01", "2026-10-08", "2026-10-15", "2026-10-22", "2026-10-29"].flatMap((d, i) => journee(d, 20 + i, 0, 18)));
+  assert.ok("seuil" in b); if (!("seuil" in b)) return;
+  assert.equal(partHausse(b.mx, b.seX, true, null, b.seuil), "22 mm à gauche");
+});

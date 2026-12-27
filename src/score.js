@@ -162,16 +162,43 @@ function analyzeFliers(shots, cal, dist, hand){
  * @param {number | null} se erreur-type de ce décalage, mm ; null : pas de test (trop peu de coups), la correction est donnée
  * @param {boolean} horiz composante horizontale (sinon verticale)
  * @param {number | null} clics nombre de clics, ou null si la valeur d'un clic ou la distance manque
+ * @param {number} [seuil] nombre d'erreurs-types à dépasser (2 sur une séance ; v57 : t de Student sur le nuage cumulé)
  * @returns {string} HTML (aucun texte venu de l'utilisateur)
  */
-function partHausse(v, se, horiz, clics){
+function partHausse(v, se, horiz, clics, seuil = 2){
   const pos = horiz ? "à droite" : "vers le haut", neg = horiz ? "à gauche" : "vers le bas";
-  if (se != null && !(Math.abs(v) > 2*se)) return `pas de correction ${horiz?"horizontale":"verticale"} (${fmt(Math.abs(v),0)} mm, dans le bruit)`;
+  if (se != null && !(Math.abs(v) > seuil*se)) return `pas de correction ${horiz?"horizontale":"verticale"} (${fmt(Math.abs(v),0)} mm, dans le bruit)`;
   let t = `${fmt(Math.abs(v),0)} mm ${v>0 ? neg : pos}`;
   if (clics != null) t += ` · <b>${clics} clics</b>`;
   return t;
 }
+// v57 : t de Student bilatéral à 95 %, selon les degrés de liberté (table classique ; au-delà de 30, 1,96)
+const T975 = [NaN, 12.706, 4.303, 3.182, 2.776, 2.571, 2.447, 2.365, 2.306, 2.262, 2.228, 2.201, 2.179, 2.160, 2.145, 2.131,
+  2.120, 2.110, 2.101, 2.093, 2.086, 2.080, 2.074, 2.069, 2.064, 2.060, 2.056, 2.052, 2.048, 2.045, 2.042];
+/** @param {number} df @returns {number} */
+const studentT975 = df => df < 1 ? NaN : df <= 30 ? T975[Math.floor(df)] : 1.96;
+/**
+ * v57 : bruit du réglage de la hausse sur un nuage de plusieurs séances. Une journée = une seule mesure (les séances d'un même jour,
+ * même lumière, même tenue, se ressemblent) : le décalage est la moyenne des PMI de journée (une vieille journée de 30 coups ne pèse
+ * pas plus qu'une récente de 15). Erreur-type = la plus grande de celle des coups
+ * (σ/√n) et de celle des PMI de journée (écart-type entre journées / √k) ; seuil = t de Student à k − 1 degrés de liberté.
+ * Moins de 2 journées : rien à comparer, pas de seuil (k est rendu pour que l'appelant le dise).
+ * @param {{x: number, y: number}[]} pts coups gardés (sans les écartés) @param {string[]} jours date de chaque coup
+ * @returns {{k: number, mx: number, my: number, seX: number, seY: number, seCoupsX: number, seCoupsY: number, seuil: number} | {k: number}}
+ */
+function bruitJournees(pts, jours){
+  /** @type {Map<string, {x: number[], y: number[]}>} */ const par = new Map();
+  pts.forEach((p, i) => { const j = jours[i]; let q = par.get(j); if (!q){ q = {x: [], y: []}; par.set(j, q); } q.x.push(p.x); q.y.push(p.y); });
+  const k = par.size, n = pts.length;
+  if (k < 2 || n < 3) return {k};
+  const moy = /** @param {number[]} a */ a => a.reduce((s, v) => s + v, 0) / a.length;
+  const sd = /** @param {number[]} a */ a => { const m = moy(a); return Math.sqrt(a.reduce((s, v) => s + (v - m)**2, 0) / (a.length - 1)); };
+  const qs = [...par.values()], mjx = qs.map(q => moy(q.x)), mjy = qs.map(q => moy(q.y));
+  const seCoupsX = sd(pts.map(p => p.x)) / Math.sqrt(n), seCoupsY = sd(pts.map(p => p.y)) / Math.sqrt(n);
+  return {k, mx: moy(mjx), my: moy(mjy), seCoupsX, seCoupsY,
+    seX: Math.max(seCoupsX, sd(mjx) / Math.sqrt(k)), seY: Math.max(seCoupsY, sd(mjy) / Math.sqrt(k)), seuil: studentT975(k - 1)};
+}
 /** @param {number} v @param {number} d */
 const fmtN = (v, d) => isFinite(v) ? v.toFixed(d).replace(".", ",") : "–";
 
-export { DOUTE_MM, analyzeFliers, partHausse, autreCote, computeStats, fourchette, rayons, scoreOf, scoreShot, sigmaCI, toPts };
+export { DOUTE_MM, analyzeFliers, bruitJournees, partHausse, studentT975, autreCote, computeStats, fourchette, rayons, scoreOf, scoreShot, sigmaCI, toPts };
