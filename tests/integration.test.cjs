@@ -852,6 +852,71 @@ test("v53 : second avis sur la photo du 13/12 (jamais vue du modèle) : proposit
   await contexte.close();
 });
 
+test("v54 : un coup à la fois en pointillé et douteux n'a qu'une ligne et une seule réponse (13/12, coups 5, 8, 10 et 11)", async () => {
+  const { contexte, page, erreurs } = await ouvrir();
+  await photoBanc(page, "2026-12-13_photo1.jpg", "15");
+  await secondAvis(page);
+  /** @returns {Promise<{ deux: number[], liste: string }>} */
+  const etat = () => page.evaluate(() => ({
+    deux: /** @type {{ holes: { avis?: string, split?: boolean, est?: boolean }[] }} */ (window.__c50?.state).holes.flatMap((h, i) => h.avis && (h.split || h.est) ? [i + 1] : []),
+    liste: document.getElementById("douteBox")?.textContent || "" }));
+  const a = await etat();
+  assert.deepEqual(a.deux, [5, 8, 10, 11]);
+  for (const n of a.deux) assert.doesNotMatch(a.liste, new RegExp(`Coup ${n}, série \\d+ · séparé`));   // plus dans « À confirmer »
+  assert.match(a.liste, /Coup 5, douteux · séparé d'un trou groupé/);
+  // « Oui, garder » : le coup n'attend plus rien, ni le second avis ni la confirmation de sa position
+  await page.click('#douteBox button[data-avis-oui="t4"]');
+  const h = await page.evaluate(() => /** @type {{ holes: { avis?: string, split?: boolean, est?: boolean }[] }} */ (window.__c50?.state).holes[4]);
+  assert.ok(!h.avis && !h.split && !h.est, JSON.stringify(h));
+  assert.deepEqual((await etat()).deux, [8, 10, 11]);
+  // en mode Déplacer, un toucher sur le coup 8 pose une seule question, qui vaut aussi pour le pointillé
+  await page.click('button[data-mode="move"]');
+  await page.locator("#cv").scrollIntoViewIfNeeded();
+  const p = await page.evaluate(() => { const c = /** @type {{ state: { holes: {x: number, y: number}[] }, toScreen: (p: {x: number, y: number}) => {x: number, y: number} }} */ (/** @type {unknown} */ (window.__c50)); return c.toScreen(c.state.holes[7]); });
+  const box = await page.locator("#cv").boundingBox(); assert.ok(box);
+  await page.mouse.click(box.x + p.x, box.y + p.y);
+  assert.equal(await page.isVisible("#avisPop"), true);
+  assert.match(await page.textContent("#avisQ") || "", /coup 8.*vaut pour les deux/s);
+  await page.click("#avisOui");
+  const h8 = await page.evaluate(() => /** @type {{ holes: { avis?: string, split?: boolean, est?: boolean }[] }} */ (window.__c50?.state).holes[7]);
+  assert.ok(!h8.avis && !h8.split && !h8.est, JSON.stringify(h8));
+  assert.deepEqual((await etat()).deux, [10, 11]);
+  assert.deepEqual(erreurs, []);
+  await contexte.close();
+});
+
+test("v54 : en revue d'un lot, les trous peut-être oubliés du second avis reviennent avec leur série après ◀ ▶", async () => {
+  const { contexte, page, erreurs } = await ouvrir();
+  const photos = [1, 2, 3].map(i => path.join(RACINE, "tests", "photos", `2026-12-11_photo${i}.jpg`));
+  await page.fill("#fShots", "5"); await page.locator("#fShots").blur();
+  await page.setInputFiles("#fileLot", photos);
+  await page.evaluate(() => document.querySelectorAll("#lotList input[data-c]").forEach((e, i) => {
+    if (!(e instanceof HTMLInputElement)) return;
+    e.value = String([5, 4, 11][i]); e.dispatchEvent(new Event("input", { bubbles: true }));
+  }));
+  await page.click("#lotGo");
+  await page.waitForFunction(() => document.getElementById("lotBox")?.hidden === true, null, { timeout: 120000 });
+  const r = await secondAvis(page);
+  assert.ok(r.oublis >= 1, r.hint);
+  const avant = await page.evaluate(() => /** @type {{ avisOublis: {x: number, y: number}[] }} */ (/** @type {unknown} */ (window.__c50?.state)).avisOublis);
+  const liste = async () => ((await page.textContent("#douteBox")) || "").match(/Second avis : (\d+) à examiner/)?.[1] || "0";
+  const n = await liste();
+  await page.click("#lotPrev"); await page.waitForFunction(() => /** @type {{ curSeries: number } | undefined} */ (window.__c50?.state)?.curSeries === 1, null, { timeout: 30000 });
+  assert.equal(await liste(), "0");   // la série 2 n'a pas de second avis : rien de la photo 3 sur la photo 2
+  await page.click("#lotNext"); await page.waitForFunction(() => /** @type {{ curSeries: number } | undefined} */ (window.__c50?.state)?.curSeries === 2, null, { timeout: 30000 });
+  await page.waitForTimeout(200);
+  const apres = await page.evaluate(() => /** @type {{ avisOublis: {x: number, y: number}[] }} */ (/** @type {unknown} */ (window.__c50?.state)).avisOublis);
+  assert.equal(apres.length, avant.length);
+  apres.forEach((o, j) => assert.ok(Math.hypot(o.x - avant[j].x, o.y - avant[j].y) < 0.5, `${JSON.stringify(o)} / ${JSON.stringify(avant[j])}`));
+  assert.equal(await liste(), n);
+  // et « Oui, ajouter » fonctionne toujours après le retour
+  const t = await page.evaluate(() => /** @type {{ holes: unknown[] }} */ (window.__c50?.state).holes.length);
+  await page.click('#douteBox button[data-avis-oui="o0"]');
+  assert.equal(await page.evaluate(() => /** @type {{ holes: { s?: number }[] }} */ (window.__c50?.state).holes.length), t + 1);
+  assert.deepEqual(erreurs, []);
+  await contexte.close();
+});
+
 test("v53 : second avis hors ligne après un premier usage en ligne (modèle gardé dans son cache, qui survit aux mises à jour)", async () => {
   const { contexte, page, erreurs } = await ouvrir();
   await swActif(page); await page.reload(); await appliPrete(page);
