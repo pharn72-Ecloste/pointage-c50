@@ -80,3 +80,11 @@ test("v55 : « Compter dans le nuage » : horsNuage gardé s'il vaut true, retir
   for (const v of [false, "true", 1, null]) assert.equal("horsNuage" in (nettoieSeance({ ...base, horsNuage: v }) || {}), false);
   assert.equal("horsNuage" in (nettoieSeance(structuredClone(base)) || {}), false);
 });
+
+import { armeLue } from "../../src/donnees.js";
+test("v56 : date du réglage de la hausse sur une arme : gardée si AAAA-MM-JJ, retirée sinon ; absente, rien n'est ajouté", () => {
+  const a = { arme: "P320", cal: "9.0", dist: 25, click: null, unit: "mrad" };
+  assert.equal(armeLue({ ...a, hausse: "2026-10-28" })?.hausse, "2026-10-28");
+  for (const v of ["28/10/2026", 20261028, null, "2026-10-28<script>"]) assert.equal("hausse" in (armeLue({ ...a, hausse: v }) || {}), false);
+  assert.deepEqual(armeLue(structuredClone(a)), a);
+});

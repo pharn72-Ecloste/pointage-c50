@@ -1,6 +1,6 @@
 // @ts-check
 // Pointage C50 : module « score ». Code sorti tel quel de index.html en v38 (modules natifs, sans compilation).
-import { MOA_PER_MRAD, R_X, ZONE_W } from "./commun.js";
+import { MOA_PER_MRAD, R_X, ZONE_W, fmt } from "./commun.js";
 
 // ---------- scoring ----------
 /**
@@ -155,4 +155,23 @@ function analyzeFliers(shots, cal, dist, hand){
   return {cx, cy, sigma, lim, flags, fliers: fl, core: cs, all, axis};
 }
 
-export { DOUTE_MM, analyzeFliers, autreCote, computeStats, fourchette, rayons, scoreOf, scoreShot, sigmaCI, toPts };
+// ---------- réglage de la hausse (v56 : règle commune à l'onglet Analyse et au nuage cumulé) ----------
+/**
+ * Texte d'une composante du réglage. Un décalage inférieur à 2 erreurs-types n'est pas distinguable du hasard : « dans le bruit ».
+ * @param {number} v décalage du PMI, mm (x vers la droite ou y vers le haut)
+ * @param {number | null} se erreur-type de ce décalage, mm ; null : pas de test (trop peu de coups), la correction est donnée
+ * @param {boolean} horiz composante horizontale (sinon verticale)
+ * @param {number | null} clics nombre de clics, ou null si la valeur d'un clic ou la distance manque
+ * @returns {string} HTML (aucun texte venu de l'utilisateur)
+ */
+function partHausse(v, se, horiz, clics){
+  const pos = horiz ? "à droite" : "vers le haut", neg = horiz ? "à gauche" : "vers le bas";
+  if (se != null && !(Math.abs(v) > 2*se)) return `pas de correction ${horiz?"horizontale":"verticale"} (${fmt(Math.abs(v),0)} mm, dans le bruit)`;
+  let t = `${fmt(Math.abs(v),0)} mm ${v>0 ? neg : pos}`;
+  if (clics != null) t += ` · <b>${clics} clics</b>`;
+  return t;
+}
+/** @param {number} v @param {number} d */
+const fmtN = (v, d) => isFinite(v) ? v.toFixed(d).replace(".", ",") : "–";
+
+export { DOUTE_MM, analyzeFliers, partHausse, autreCote, computeStats, fourchette, rayons, scoreOf, scoreShot, sigmaCI, toPts };

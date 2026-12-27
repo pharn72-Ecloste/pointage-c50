@@ -102,7 +102,9 @@ interface SeanceSansId {
 }
 
 /** Arme d'un tireur (c50_tireurs). */
-interface Arme { arme: string; cal: string; dist: number | string; click?: number | null; unit?: string }
+interface Arme { arme: string; cal: string; dist: number | string; click?: number | null; unit?: string;
+  /** v56 : date (AAAA-MM-JJ) du dernier réglage de la hausse ; le conseil du nuage ne prend que les séances de ce jour ou après */
+  hausse?: string }
 /** Tireur (c50_tireurs) : le premier est le propriétaire du téléphone. */
 interface Tireur { nom: string; armes: Arme[] }
 
