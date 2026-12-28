@@ -938,6 +938,40 @@ test("v53 : second avis hors ligne après un premier usage en ligne (modèle gar
   await contexte.close();
 });
 
+test("v59 : page isolée par le service worker, second avis sur plusieurs cœurs, mêmes propositions qu'avec un seul", async () => {
+  const { contexte, page, erreurs } = await ouvrir();
+  /** @type {string[]} */ const refus = [];
+  page.on("requestfailed", r => refus.push(`${r.url()} ${r.failure()?.errorText}`));
+  const etat = () => page.evaluate(() => ({ iso: self.crossOriginIsolated, coeurs: Math.min(4, navigator.hardwareConcurrency || 1),
+    diag: document.getElementById("diagEcran")?.textContent || "",
+    polices: [...new Set([...document.fonts].filter(f => f.status === "loaded").map(f => f.family))].sort().join(",") }));
+  /** @param {import("playwright").Page} p */
+  const positions = p => p.evaluate(() => { const e = /** @type {{ holes: { x: number, y: number, avis?: string }[], avisOublis?: { x: number, y: number }[] }} */ (window.__c50?.state);
+    return { avis: e.holes.map(h => h.avis || "").join(","), oublis: (e.avisOublis || []).map(o => [+o.x.toFixed(1), +o.y.toFixed(1)]) }; });
+  // première ouverture : la page ne vient pas encore du service worker, elle n'est pas isolée (un seul cœur, comme en v57)
+  const e1 = await etat();
+  assert.equal(e1.iso, false);
+  await photoBanc(page, "2026-12-13_photo1.jpg", "15");
+  const un = await secondAvis(page), pos1 = await positions(page);
+  await swActif(page); await page.reload(); await appliPrete(page);
+  const e2 = await etat();
+  assert.equal(e2.iso, true);
+  assert.match(e2.diag, new RegExp(`second avis sur ${e2.coeurs} cœur`));
+  await page.waitForFunction(() => document.fonts.status === "loaded");
+  assert.equal((await etat()).polices, e1.polices);   // les polices de Google passent toujours (COEP « credentialless »)
+  await photoBanc(page, "2026-12-13_photo1.jpg", "15");
+  const plusieurs = await secondAvis(page);
+  assert.deepEqual([plusieurs.oublis, plusieurs.doutes, plusieurs.recentrer, plusieurs.total], [un.oublis, un.doutes, un.recentrer, un.total]);
+  assert.deepEqual(await positions(page), pos1);
+  // hors ligne : toujours isolée (en-têtes ajoutés aux réponses du cache)
+  await contexte.setOffline(true);
+  await page.reload(); await appliPrete(page);
+  assert.equal((await etat()).iso, true);
+  assert.deepEqual(refus.filter(r => !/fonts\.g/.test(r)), []);
+  assert.deepEqual(erreurs, []);
+  await contexte.close();
+});
+
 test("v55 : flèches ◀ ▶ entre les séances du filtre, nuage cumulé d'une seule combinaison, séance retirée du nuage", async () => {
   const { contexte, page, erreurs } = await ouvrir();
   // vraies positions du banc (vérités 11/10, 06/11, 23/10) et une séance d'un autre tireur

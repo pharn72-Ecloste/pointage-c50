@@ -8,6 +8,7 @@ import { $, $type, calMm, nbCoups, state } from "./commun.js";
 import { fourchette, scoreShot } from "./score.js";
 import { currentShots, lot, occupe, surAvantPhoto, surRefresh } from "./interface.js";
 import { apresEnregistrer } from "./historique.js";
+import { coeursAvis } from "./second-avis.js";   // v59 : cœurs du second avis, pour la ligne de diagnostic
 
 /** @type {number | null} coups annoncés pour la prochaine photo, choisis en − / + (null : comme la photo affichée) */
 let nbProchain = null;
@@ -129,7 +130,7 @@ function margesEcran(){
   const sombre = matchMedia("(prefers-color-scheme: dark)").matches ? "sombre" : "clair";
   $("diagEcran").textContent = `Écran : fenêtre ${innerWidth}×${innerHeight}, écran ${screen.width}×${screen.height}, `
     + `réservé par le système haut ${encart("top")} bas ${encart("bottom")}, mode ${mode}, thème ${sombre}, `
-    + `marge de secours ${plein ? `${MARGE_HAUT}/${MARGE_BAS} px` : "non"}`;
+    + `marge de secours ${plein ? `${MARGE_HAUT}/${MARGE_BAS} px` : "non"}, second avis sur ${coeursAvis()} cœur${coeursAvis() > 1 ? "s" : ""}`;
 }
 addEventListener("resize", margesEcran);
 margesEcran();

@@ -4,6 +4,8 @@
 // « Second avis » : environ 49 Mo la première fois (modèle 34 Mo, moteur 14 Mo), gardés ensuite par le service worker dans
 // un cache à part, qui survit aux mises à jour de l'appli (sw.js, CACHE_MODELE) : le second avis marche alors au stand, hors ligne.
 // Mesuré le 27/12/2026 sur un Samsung S21 (Samsung Internet, un seul cœur faute d'isolation cross-origin) : 5,3 s par photo.
+// v59 : le service worker ajoute les en-têtes d'isolation (sw.js, ISOLE) ; la page isolée calcule sur 4 cœurs. 13/12, Chromium de
+// bureau : 4,0 s → 1,1 s par photo, détections identiques. Le nombre de cœurs utilisés est écrit en bas de l'Historique.
 import { decodeYolox } from "./avis.js";
 
 const BASE = new URL("../modele/", import.meta.url).href;
@@ -16,6 +18,8 @@ const COTE = 1280;                 // côté de l'image d'entrée du modèle (en
 /** @type {Float32Array | null} */ let entree = null;
 /** @type {HTMLCanvasElement | null} */ let toile = null;
 
+/** Cœurs de calcul du second avis : plusieurs seulement si la page est isolée (sw.js). @returns {number} */
+const coeursAvis = () => self.crossOriginIsolated ? Math.min(4, navigator.hardwareConcurrency || 1) : 1;
 /** @returns {Promise<OrtModule>} */
 function chargerMoteur(){
   if (window.ort) return Promise.resolve(window.ort);
@@ -48,7 +52,7 @@ function chargerModele(suivi){
     chargement = (async () => {
       const ort = await chargerMoteur();
       ort.env.wasm.wasmPaths = BASE + "ort/";
-      ort.env.wasm.numThreads = self.crossOriginIsolated ? Math.min(4, navigator.hardwareConcurrency || 1) : 1;
+      ort.env.wasm.numThreads = coeursAvis();
       const octets = await telecharger(BASE + "yolox-c50.onnx", suivi);
       session = await ort.InferenceSession.create(octets, { executionProviders: ["wasm"] });
       return session;
@@ -82,4 +86,4 @@ async function detecterYolox(img, suivi){
   return dets;
 }
 
-export { detecterYolox };
+export { coeursAvis, detecterYolox };

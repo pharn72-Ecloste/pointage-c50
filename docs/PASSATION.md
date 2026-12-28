@@ -907,6 +907,26 @@ peut-être réglé de quelques clics après le 23/10) : texte du cumul réécrit
 réglée juste avant la séance du », avec la note « Réglée à la fin d'une séance ? Choisis la séance d'après ») au lieu d'un calendrier,
 pour qu'un réglage de fin de séance ne laisse pas compter la séance du jour. Le champ stocké ne change pas.
 
+## v59 (28/12/2026) : audit de la v57, second avis sur plusieurs cœurs
+
+Audit demandé par l'utilisateur le 28/12 (« relance l'audit et optimise s'il y a des possibilités »). Tests et banc de la v57 :
+tout passe, banc identique aux références. Temps mesurés dans Chromium de bureau (4 cœurs) : 18 photos papier du banc entre 0,45 et
+1,1 s chacune, sans calcul qui domine (détection 25 %, morphologie 8 %, recalage par l'image 6 %, rotation 4 %) ; photos à la
+longue-vue 1,8 s (flou de `gaussNaN` en tête, chantier en pause). Rien n'y a été changé : quelques pourcents à gagner pour un risque
+de changer un résultat.
+
+Le second avis tournait sur un seul cœur : sans les en-têtes COOP / COEP, que GitHub Pages n'envoie pas, le navigateur refuse la
+mémoire partagée dont ONNX Runtime a besoin pour calculer sur plusieurs cœurs. Le service worker les ajoute aux réponses qu'il sert
+(page, modules, modèle, icônes ; pas aux réponses opaques des polices). COEP `credentialless` plutôt que `require-corp` : les
+polices de Google se chargent sans en-tête CORP. La première ouverture (page pas encore servie par le service worker) reste sur un
+cœur. Photo du 13/12 : calcul 4,0 s → 1,1 s, bouton → réponse 4,3 s → 1,5 s, 15 détections identiques au dix-millième, mêmes
+propositions (3 oubliés, 5 douteux, 1 à recentrer dans mon essai, où « Coups » n'était pas rempli ; le test d'intégration v53, à 15 coups, donne 4 douteux).
+Détection et score inchangés : banc identique à la v57. Ce qui reste à vérifier sur le S21 : la ligne « Écran : » de l'Historique
+doit finir par « second avis sur 4 cœurs », et le temps d'un second avis (5,3 s mesurés sur un cœur le 27/12).
+
+Points de l'audit du 22/12 : C1 et M1 à M3 corrigés en v37, M5 (brouillon) en v44, F1 (calage raté dans un lot) en v36. M4 tient
+toujours : deux onglets de l'appli ouverts en même temps peuvent écraser les séances l'un de l'autre (aucune écoute de `storage`).
+
 ## Pistes d'évolution
 
 L'utilisateur a dit avoir des idées d'évolution sans les avoir encore détaillées : demande-les lui avant de
