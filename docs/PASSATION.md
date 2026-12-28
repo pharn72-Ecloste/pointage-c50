@@ -883,6 +883,30 @@ commun (`partHausse`), pour que les deux écrans ne se contredisent pas sur les 
 - Séances à la longue-vue mal cadrées (15/11) : rien dans la séance ne le dit ; la case « Compter dans le nuage » les retire.
 - Valeur du clic : celle de l'arme (organes de visée actuels), sinon celle de la séance la plus récente qui en porte une.
 
+## v57 (27/12/2026) : conseil de hausse plus prudent
+
+Le contrôle de la v56 (après fusion) a trouvé un conseil trop affirmatif avec peu de séances. Deux cas sur la sauvegarde de
+l'utilisateur : X-Carry 15 m, PMI de séance d'environ +12, +7, +3 et +2 mm, la v56 conseillait 1 clic à gauche (la vieille séance du
+23/10, 30 coups, tirait la moyenne) ; X-Five 25 m avec un réglage noté au 06/11, la v56 conseillait 3 clics à droite et 3 vers le bas
+en comptant les trois séances du 15/11 comme trois mesures, alors que les deux journées se contredisent en hauteur (+6 puis +49 mm).
+
+Règle v57 (`bruitJournees` dans `src/score.js`, testée sous Node) : une journée = une mesure ; décalage = moyenne des PMI de journée
+(et non des coups) ; erreur-type = max(σ des coups / √n, écart-type des PMI de journée / √k) ; correction seulement au-delà de
+t(0,975 ; k − 1) erreurs-types. Avec une journée, pas de conseil sur le cumul (l'onglet Analyse juge la séance). Sur la sauvegarde
+(calcul Node, mêmes fonctions) : X-Carry 4 journées, 6 mm et 4 mm, seuil 3,18 × 2,8 et 3,18 × 4,4 mm : dans le bruit ; X-Five depuis
+le 06/11 : 25 et 24 mm, seuil 12,7 × 5,6 et 12,7 × 18,8 mm : dans le bruit ; X-Five sans date (6 journées) : dans le bruit comme en v56.
+Le seuil est un choix : avec 2 journées il ne conseillera presque jamais, il faut 4 à 5 journées qui penchent du même côté.
+
+Date « Hausse réglée le » : « ＋ Ajouter cette arme » remplaçait l'arme sans la date ; une restauration ignorait la date quand l'arme
+existait déjà sur le téléphone, ce qui est le cas du X-Five sur un téléphone neuf (liste par défaut, `PRESETS`). Les deux la gardent ;
+la restauration reprend aussi la valeur du clic si l'arme du téléphone n'en a pas (même cause). Test d'intégration v57.
+
+Après un message de l'utilisateur (« pour le X-Five j'ai du mal à stabiliser le réglage et je ne comprends pas bien » ; X-Carry
+peut-être réglé de quelques clics après le 23/10) : texte du cumul réécrit sans « erreur-type » ni « bruit » (« ne touche à rien » ou
+« corrige de N clics vers … », avec le point moyen en mm) ; la date du réglage se choisit dans la liste des séances du filtre (« Hausse
+réglée juste avant la séance du », avec la note « Réglée à la fin d'une séance ? Choisis la séance d'après ») au lieu d'un calendrier,
+pour qu'un réglage de fin de séance ne laisse pas compter la séance du jour. Le champ stocké ne change pas.
+
 ## Pistes d'évolution
 
 L'utilisateur a dit avoir des idées d'évolution sans les avoir encore détaillées : demande-les lui avant de

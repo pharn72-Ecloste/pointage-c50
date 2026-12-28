@@ -1000,7 +1000,7 @@ test("v55 : flèches ◀ ▶ entre les séances du filtre, nuage cumulé d'une s
   await contexte.close();
 });
 
-test("v56 : réglage de la hausse sous le nuage, mêmes mots que l'onglet Analyse ; date du dernier réglage notée sur l'arme", async () => {
+test("v56 : réglage de la hausse sous le nuage ; date du dernier réglage notée sur l'arme", async () => {
   const { contexte, page, erreurs } = await ouvrir();
   const v = (/** @type {string} */ d) => JSON.parse(fs.readFileSync(path.join(__dirname, `verite-${d}.json`), "utf8")).shots;
   const seances = [
@@ -1014,21 +1014,61 @@ test("v56 : réglage de la hausse sous le nuage, mêmes mots que l'onglet Analys
   await page.click("#tab-hi");
   await page.click("#hVueN");
   const corr = () => page.textContent("#detail .corr");
-  assert.match(await corr() || "", /^Réglage de la hausse sur ces 3 séances.* : (pas de correction horizontale \(\d+ mm, dans le bruit\)|\d+ mm à (droite|gauche)), /);
+  assert.match(await corr() || "", /^Réglage de la hausse : (ne touche à rien\. Ton point moyen est à \d+ mm|corrige de )/);   // v57 : texte sans statistique
   assert.match(await page.textContent("#detail .corr + .note") || "", /Indique la valeur d'un clic/);   // aucune valeur de clic supposée
   // date du réglage : seules les séances de ce jour ou après comptent, la date est gardée sur l'arme
-  await page.fill("#nHausse", "2026-11-01");
-  assert.match(await corr() || "", /^Réglage de la hausse sur les 2 séances depuis le réglage du 01\/11\/2026/);
+  await page.selectOption("#nHausse", "2026-11-06");   // v57 : choisie parmi les séances (première séance tirée après le réglage)
+  assert.match(await corr() || "", /^Réglage de la hausse depuis la séance du 06\/11\/2026 : /);
+  assert.match(await page.textContent("#detail .corr + .note") || "", /^Sur 2 séances\./);
   const tir = await page.evaluate(() => JSON.parse(localStorage.getItem("c50_tireurs") || "[]"));
-  assert.equal(tir[0].armes.find((/** @type {{arme: string}} */ a) => a.arme === "P320 X-Five Legion").hausse, "2026-11-01");
-  await page.fill("#nHausse", "2026-12-01");
-  assert.match(await corr() || "", /aucune séance comptée depuis le réglage du 01\/12\/2026/);
-  await page.click("#nHausseX");
-  assert.match(await corr() || "", /sur ces 3 séances/);
+  assert.equal(tir[0].armes.find((/** @type {{arme: string}} */ a) => a.arme === "P320 X-Five Legion").hausse, "2026-11-06");
+  await page.selectOption("#nHausse", "2026-11-15");
+  assert.match(await corr() || "", /ne touche à rien pour l'instant\. Un seul jour de tir depuis ce réglage/);
+  await page.selectOption("#nHausse", "");
+  assert.match(await corr() || "", /^Réglage de la hausse : /);
   // valeur d'un clic notée sur l'arme : nombre de clics affiché
   await page.evaluate(() => { const t = JSON.parse(localStorage.getItem("c50_tireurs") || "[]"); t[0].armes.find((/** @type {{arme: string}} */ a) => a.arme === "P320 X-Five Legion").click = 0.1; localStorage.setItem("c50_tireurs", JSON.stringify(t)); });
   await page.reload(); await appliPrete(page); await page.click("#tab-hi"); await page.click("#hVueN");
   assert.match(await page.textContent("#detail .corr + .note") || "", /Clic de 0,10 mrad \(réglage de l'arme\)/);
+  assert.deepEqual(erreurs, []);
+  await contexte.close();
+});
+
+test("v57 : une journée = une mesure, seuil de Student ; la date du réglage survit à « Ajouter cette arme » et à la restauration", async () => {
+  const { contexte, page, erreurs } = await ouvrir();
+  const v = (/** @type {string} */ d) => JSON.parse(fs.readFileSync(path.join(__dirname, `verite-${d}.json`), "utf8")).shots;
+  const s15 = v("2026-11-15"), A = "P320 X-Five Legion";
+  const seances = [
+    { id: "b1", date: "2026-11-06", arme: A, caliberMm: 9, distanceM: 25, series: 30, shots: v("2026-11-06") },
+    { id: "b2", date: "2026-11-15", arme: A, caliberMm: 9, distanceM: 25, series: 3, shots: s15.slice(0, 5) },
+    { id: "b3", date: "2026-11-15", arme: A, caliberMm: 9, distanceM: 25, series: 3, shots: s15.slice(5, 10) },
+    { id: "b4", date: "2026-11-15", arme: A, caliberMm: 9, distanceM: 25, series: 3, shots: s15.slice(10) } ];
+  // le téléphone connaît déjà l'arme, sans date ; la sauvegarde porte la date du réglage
+  await page.evaluate(a => { const t = JSON.parse(localStorage.getItem("c50_tireurs") || "[]"); t[0].armes.push({arme: a, cal: "9.0", dist: 25}); localStorage.setItem("c50_tireurs", JSON.stringify(t)); }, A);
+  await page.reload(); await appliPrete(page);
+  const f = path.join(TMP, "hausse57.json");
+  fs.writeFileSync(f, JSON.stringify({ app: "pointage-c50", v: 1, sessions: seances,
+    tireurs: [{ nom: "Moi", armes: [{ arme: A, cal: "9.0", dist: 25, click: 1.37, unit: "moa", hausse: "2026-11-06" }] }] }));
+  await page.setInputFiles("#fRestore", f);
+  await page.waitForFunction(() => (document.getElementById("restoreMsg")?.textContent || "").length > 0);
+  const hausse = () => page.evaluate(a => JSON.parse(localStorage.getItem("c50_tireurs") || "[]")[0].armes.find((/** @type {{arme: string}} */ x) => x.arme === a)?.hausse, A);
+  assert.equal(await hausse(), "2026-11-06");
+  assert.equal(await page.evaluate(a => JSON.parse(localStorage.getItem("c50_tireurs") || "[]")[0].armes.find((/** @type {{arme: string}} */ x) => x.arme === a)?.click, A), 1.37);
+  await page.click("#tab-hi"); await page.click("#hVueN");
+  const corr = () => page.textContent("#detail .corr");
+  const c = await corr() || "";
+  // la v56 conseillait 3 clics à droite et 3 vers le bas : 2 jours qui se contredisent ne suffisent pas
+  assert.match(c, /^Réglage de la hausse depuis la séance du 06\/11\/2026 : ne touche à rien\. Ton point moyen est à \d+ mm à gauche et \d+ mm en haut du centre, mais cet écart n'est pas assez net/);
+  assert.match(await page.textContent("#detail .corr + .note") || "", /^Sur 4 séances, 2 jours de tir\./);
+  // réglage fait à la fin du 06/11 : on choisit la séance d'après, il ne reste qu'un jour, pas de conseil
+  await page.selectOption("#nHausse", "2026-11-15");
+  assert.match(await corr() || "", /ne touche à rien pour l'instant\. Un seul jour de tir depuis ce réglage \(3 séances, 1 jour de tir\)/);
+  await page.selectOption("#nHausse", "2026-11-06");
+  // « ＋ Ajouter cette arme » (onglet Analyse) met l'arme à jour sans effacer la date
+  await page.click("#tab-an");
+  await page.fill("#fArme", A); await page.selectOption("#fCal", "9.0");
+  await page.click("#bArmeAdd");
+  assert.equal(await hausse(), "2026-11-06");
   assert.deepEqual(erreurs, []);
   await contexte.close();
 });

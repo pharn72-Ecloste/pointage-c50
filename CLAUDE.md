@@ -53,8 +53,8 @@ puis propose la fusion.
 
 À chaque livraison :
 
-1. Incrémente le numéro de version affiché sous le titre : cherche `· v56` dans `src/historique.js`.
-2. Incrémente le nom du cache dans `sw.js` (`pointage-c50-v56`). Un test vérifie que les deux numéros sont égaux.
+1. Incrémente le numéro de version affiché sous le titre : cherche `· v57` dans `src/historique.js`.
+2. Incrémente le nom du cache dans `sw.js` (`pointage-c50-v57`). Un test vérifie que les deux numéros sont égaux.
 3. Dis à l'utilisateur quel numéro il doit lire sur son téléphone pour confirmer la mise à jour.
 
 Les séances sont stockées dans le `localStorage` du téléphone (`c50_seances`, `c50_settings`,
@@ -397,6 +397,19 @@ réécrire la référence pour faire passer un test, c'est perdre le garde-fou.
   sinon pas de clics (aucune valeur supposée). « Hausse réglée le » : date notée par l'utilisateur sur l'arme (`hausse`, AAAA-MM-JJ,
   champ facultatif de `c50_tireurs`, relu par `armeLue`) ; le conseil ne prend que les séances de ce jour ou après, la liste les marque
   « avant le réglage ». L'appli ne devine pas cette date. Les séances à la longue-vue mal cadrées ne sont pas repérées : à décocher.
+  v57 (contrôle de la v56 : conseil trop affirmatif avec peu de séances) : les séances d'un même jour forment une journée, comptée pour
+  une seule mesure ; décalage = moyenne des PMI de journée ; erreur-type = la plus grande de celle des coups et de celle des PMI de
+  journée ; seuil = t de Student bilatéral à 95 % à k − 1 degrés de liberté (12,7 pour 2 journées, 3,2 pour 4, 2,6 pour 6) au lieu
+  de 2 (`bruitJournees`, `studentT975`, `src/score.js`). Une seule journée : aucun conseil sur le cumul. Sauvegarde de l'utilisateur :
+  X-Carry 15 m (4 journées) et X-Five 25 m depuis un réglage au 06/11 (2 journées) passent « dans le bruit » (la v56 conseillait 1 clic,
+  puis 3 et 3). La date « Hausse réglée le » survit à « ＋ Ajouter cette arme » et est reprise d'une sauvegarde restaurée,
+  avec la valeur du clic si l'arme du téléphone n'en a pas (le X-Five de la liste par défaut d'un téléphone neuf n'avait ni l'une ni l'autre).
+  Texte du cumul sans mot de statistique (l'utilisateur dit mal comprendre le réglage) : « ne touche à rien. Ton point moyen est à …
+  du centre, mais cet écart n'est pas assez net ni assez régulier… » ou « corrige de N clics vers la gauche… » ; l'onglet Analyse garde
+  ses mots et sa règle (une séance, σ/√n, 2 erreurs-types). La date se choisit dans la liste des séances (« Hausse réglée juste avant
+  la séance du ») : un réglage fait en fin de séance s'indique par la séance suivante, celle du jour ne compte pas. Même champ `hausse`
+  qu'en v56 (date de la première séance comptée), sans changement de format. X-Carry : l'utilisateur a peut-être réglé quelques clics
+  après le 23/10, sans certitude ; rien n'est noté d'office.
 
 ## À ne jamais faire
 

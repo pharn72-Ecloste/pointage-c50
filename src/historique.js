@@ -1,7 +1,7 @@
 // @ts-check
 // Pointage C50 : module « historique ». Code sorti tel quel de index.html en v38 (modules natifs, sans compilation).
 import { $, $dyn, $type, MOA_PER_MRAD, R_BLACK, R_X, ZONE_W, calMm, clicVal, codeErreur, distM, fmt, ls, nbCoups, sgn, state } from "./commun.js";
-import { analyzeFliers, computeStats, partHausse, sigmaCI, toPts } from "./score.js";
+import { analyzeFliers, bruitJournees, computeStats, sigmaCI, toPts } from "./score.js";
 import { serColor } from "./detection.js";
 import { currentShots, lot, lotShow, occupe, refresh, renderSeries, surRefresh } from "./interface.js";
 import { esc, nettoieSeance, reglagesLus, seancesLues, tireursLus } from "./donnees.js";
@@ -48,6 +48,7 @@ function renderPresets(){
   $type("bArmeAdd", HTMLButtonElement).onclick = () => { const arme = $("fArme").value.trim(); if (!arme){ $("fArme").focus(); return; }
     /** @type {Arme} */
     const a = {arme, cal: $("fCal").value, dist: distM() || 25, click: clicVal(), unit: $("fUnit").value}, k = t.armes.findIndex(x => x.arme === arme && x.cal === a.cal);
+    const h = k >= 0 ? t.armes[k].hausse : undefined; if (h) a.hausse = h;   // v57 : la date « Hausse réglée le » reste
     if (k >= 0) t.armes[k] = a; else t.armes.push(a); saveTireurs(); renderPresets(); };
   markPreset();
 }
@@ -147,7 +148,7 @@ async function initStore(){
   }
   await reprendBrouillon();
 }
-const LIGNE_LOCALE = "Données enregistrées sur cet appareil · v56";
+const LIGNE_LOCALE = "Données enregistrées sur cet appareil · v57";
 /** Numéro de version affiché sous le titre (v48 : écrit aussi dans un fichier partagé). */
 const versionAppli = () => (LIGNE_LOCALE.match(/v\d+/) || [""])[0];
 // v36 : écrit l'historique ; si le navigateur refuse (stockage plein, désactivé, nettoyé), le dit au lieu de répondre « enregistré ».
@@ -565,7 +566,7 @@ function renderNuage(liste){
       <tr><td>PMI H</td><td>${sgn(st.mx, 1)} mm</td></tr><tr><td>PMI V</td><td>${sgn(st.my, 1)} mm</td></tr>
       <tr><td>Écart-type radial</td><td>${mm(st.sdr)}</td></tr><tr><td>R50 · 50 % des coups</td><td>${mm(st.r50)}</td></tr><tr><td>R90 · 90 % des coups</td><td>${mm(st.r90)}</td></tr>
     </tbody></table>
-    ${conseilHausse(prises, cal, dist, st)}` : `<p class="note">Aucune séance comptée : coche au moins une séance ci-dessous.</p>`}
+    ${conseilHausse(prises, cal, dist, st, liste.map(s => s.date))}` : `<p class="note">Aucune séance comptée : coche au moins une séance ci-dessous.</p>`}
     ${muns.length > 1 ? `<p class="note">Munitions mélangées : ${muns.map(esc).join(", ")}. Le filtre « Munition » n'en garde qu'une.</p>` : ""}
     <h3 style="font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);font-weight:600;margin:14px 0 4px">Séances additionnées</h3>
     ${liste.slice().reverse().map(s => { const dans = prises.includes(s);
@@ -577,48 +578,45 @@ function renderNuage(liste){
   // v56 : date du dernier réglage de la hausse, gardée sur l'arme du tireur (c50_tireurs, champ facultatif hausse)
   /** @param {string} d */
   const noteHausse = d => { if (!arm) return; if (/^\d{4}-\d{2}-\d{2}$/.test(d)) arm.hausse = d; else delete arm.hausse; saveTireurs(); renderNuage(liste); };
-  const nH = $dyn("nHausse"); if (nH instanceof HTMLInputElement) nH.onchange = () => noteHausse(nH.value);
-  const nHX = $dyn("nHausseX"); if (nHX) nHX.onclick = () => noteHausse("");
+  const nH = $dyn("nHausse"); if (nH instanceof HTMLSelectElement) nH.onchange = () => noteHausse(nH.value);
   box.querySelectorAll("input[data-nid]").forEach(c => { if (c instanceof HTMLInputElement) c.onchange = async () => {
     const s = liste.find(x => String(x.id) === c.dataset.nid); if (!s) return;
     if (await compteDansNuage(s, c.checked)){ if (store.kind !== "db") renderNuage(liste); }
     else { c.checked = !c.checked; const m = $dyn("nMsg"); if (m){ m.className = "msg err"; m.textContent = "Échec de l'enregistrement. Réessaie."; } } }; });
 }
 /**
- * v56 : réglage de la hausse sur le nuage cumulé. Même règle et mêmes mots que l'onglet Analyse (partHausse) : coups écartés retirés
- * (analyzeFliers sur l'ensemble des coups), correction donnée seulement au-delà de 2 erreurs-types. Propre au cumul : les coups d'une
- * même séance se ressemblent (même jour, même lumière, même tenue), donc l'erreur-type retenue est la plus grande de celle des coups
- * (σ/√n, comme une séance) et de celle des PMI de séance (écart-type entre séances / √k, dès 2 séances). Clic : celui de l'arme dans
+ * v56 : réglage de la hausse sur le nuage cumulé : coups écartés retirés (analyzeFliers sur l'ensemble des coups). v57 : texte propre
+ * au cumul, sans mot de statistique (« ne touche à rien » ou « corrige de N clics vers … »). v57 : les séances d'un même jour forment une seule journée ; l'erreur-type est la plus grande
+ * de celle des coups (σ/√n) et de celle des PMI de journée, et le seuil est le t de Student à k − 1 degrés de liberté (bruitJournees) ;
+ * avec une seule journée, aucun conseil sur le cumul. Clic : celui de l'arme dans
  * la liste du tireur (organes de visée actuels), sinon celui de la séance la plus récente qui en porte un, sinon pas de clics.
  * La hausse a pu être réglée entre deux séances : l'appli ne le sait pas, le texte le rappelle.
  * @param {Seance[]} prises0 séances du nuage @param {number} cal @param {number} dist @param {Stats} st0 statistiques du nuage
+ * @param {string[]} jours dates des séances du filtre (choix de la séance qui suit le réglage)
  * @returns {string} HTML
  */
-function conseilHausse(prises0, cal, dist, st0){
-  // v56 : « Hausse réglée le » (date notée par l'utilisateur sur l'arme) : seules les séances de ce jour ou après comptent
+function conseilHausse(prises0, cal, dist, st0, jours){
+  // « hausse » (champ facultatif de l'arme, v56) = date de la PREMIÈRE séance tirée avec la hausse réglée : seules les séances de ce
+  // jour ou après comptent. v57 : choisie dans la liste des séances (« Hausse réglée juste avant la séance du »), pour qu'un réglage
+  // fait en fin de séance exclue sans ambiguïté la séance du jour : on choisit la séance suivante.
   const ref = prises0[prises0.length - 1], t = tireurs.find(x => x.nom === tireurOf(ref));
   const arme = t ? t.armes.find(x => x.arme === ref.arme) : undefined, depuis = arme?.hausse || "";
   const prises = depuis ? prises0.filter(s => s.date >= depuis) : prises0;
-  const champ = arme ? `<div class="nopt" style="flex-wrap:wrap"><label for="nHausse">Hausse réglée le</label><input type="date" id="nHausse" value="${esc(depuis)}" style="border:1px solid var(--line-2);background:var(--surface);border-radius:6px;padding:6px 8px;min-height:40px;min-width:160px;font-size:16px">${depuis ? `<button class="btn ghost" id="nHausseX">Effacer</button>` : ""}</div>`
-    : `<p class="note">Pour noter la date du dernier réglage de la hausse, ajoute cette arme à ta liste (onglet Analyse).</p>`;
-  if (!prises.length) return `<div class="corr">Réglage de la hausse : aucune séance comptée depuis le réglage du ${esc(fmtDate(depuis))}.</div>${champ}`;
+  const dates = [...new Set([...jours, ...(depuis ? [depuis] : [])])].sort().reverse();
+  const champ = arme ? `<div class="nopt" style="flex-wrap:wrap"><label for="nHausse">Hausse réglée juste avant la séance du</label><select id="nHausse" style="border:1px solid var(--line-2);background:var(--surface);color:inherit;border-radius:6px;padding:6px 8px;min-height:40px;min-width:160px;font-size:16px"><option value="">pas de réglage noté</option>${dates.map(d => `<option value="${esc(d)}"${d === depuis ? " selected" : ""}>${esc(fmtDate(d))}</option>`).join("")}</select></div>
+    <p class="note">Réglée à la fin d'une séance ? Choisis la séance d'après&nbsp;: celle du jour du réglage ne compte pas.</p>`
+    : `<p class="note">Pour noter quand tu as réglé la hausse, ajoute cette arme à ta liste (onglet Analyse).</p>`;
+  const titre = `<b>Réglage de la hausse</b>${depuis ? ` depuis la séance du ${esc(fmtDate(depuis))}` : ""} : `;
+  if (!prises.length) return `<div class="corr">${titre}aucune séance comptée depuis ce réglage.</div>${champ}`;
   const st = prises.length === prises0.length ? st0 : computeStats(prises.flatMap(s => toPts(s.shots)), cal, dist);
   const pts = prises.flatMap(s => toPts(s.shots)), quelle = prises.flatMap((s, j) => s.shots.map(() => j));
   const fa = analyzeFliers(pts, cal, dist, $("fHand").value);
-  const base = fa && fa.fliers.length ? fa.core : st;
-  if (!base.n || base.mx == null || base.my == null) return "";
-  /** @type {{x: number[], y: number[]}[]} */ const par = prises.map(() => ({x: [], y: []}));
-  pts.forEach((p, i) => { if (fa && fa.flags[i]) return; par[quelle[i]].x.push(p.x); par[quelle[i]].y.push(p.y); });
-  const moy = /** @param {number[]} a */ a => a.reduce((s, v) => s + v, 0) / a.length;
-  const sess = par.filter(q => q.x.length), k = sess.length;
-  /** @param {number[]} m @returns {number | null} */
-  const seSes = m => { if (m.length < 2) return null; const mm = moy(m); return Math.sqrt(m.reduce((s, v) => s + (v - mm)**2, 0) / (m.length - 1)) / Math.sqrt(m.length); };
-  const sesX = seSes(sess.map(q => moy(q.x))), sesY = seSes(sess.map(q => moy(q.y)));
-  /** @param {number | undefined} sd @param {number | null} ses @returns {number | null} */
-  const se = (sd, ses) => { const a = base.n >= 3 && sd ? sd/Math.sqrt(base.n) : null; return a == null ? ses : ses == null ? a : Math.max(a, ses); };
-  const seX = se(base.sdx, sesX), seY = se(base.sdy, sesY);
-  const entreSeances = (sesX != null && base.sdx && sesX > base.sdx/Math.sqrt(base.n)) || (sesY != null && base.sdy && sesY > base.sdy/Math.sqrt(base.n));
-  // valeur d'un clic
+  // v57 : une journée = une seule mesure ; seuil de Student selon le nombre de journées (bruitJournees, score.js)
+  const garde = pts.map((p, i) => ({p, j: prises[quelle[i]].date})).filter((_, i) => !(fa && fa.flags[i]));
+  if (!garde.length) return "";
+  const b = bruitJournees(garde.map(g => g.p), garde.map(g => g.j));
+  const nj = new Set(prises.map(s => s.date)).size;
+  // valeur d'un clic : celle de l'arme, sinon de la séance la plus récente qui en porte une, sinon rien (jamais supposée)
   const a = arme && Number(arme.click) > 0 ? arme : undefined;
   const sc = prises.slice().reverse().find(s => Number(s.clickVal) > 0);
   const clic = a ? {v: Number(a.click), unit: a.unit === "moa" ? "moa" : "mrad", src: "réglage de l'arme"}
@@ -626,8 +624,20 @@ function conseilHausse(prises0, cal, dist, st0){
   /** @param {number} v */
   const clics = v => { if (!clic || !(dist > 0)) return null; const g = clic.unit === "moa" ? st.toMoa(v) : st.toMrad(v); return Math.round(Math.abs(g ?? 0)/clic.v); };
   const nf = fa ? fa.fliers.length : 0;
-  return `<div class="corr">Réglage de la hausse sur ${depuis ? `les ${prises.length} séance${prises.length > 1 ? "s" : ""} depuis le réglage du ${esc(fmtDate(depuis))}` : `ces ${prises.length} séance${prises.length > 1 ? "s" : ""}`}${nf ? ` (calculé sans ${nf > 1 ? "les " + nf + " coups écartés" : "le coup écarté"})` : ""} : ${partHausse(base.mx, seX, true, clics(base.mx))}, ${partHausse(base.my, seY, false, clics(base.my))}.</div>
-    <p class="note">${clic ? `Clic de ${fmt(clic.v, clic.v < 0.1 ? 3 : 2)} ${clic.unit === "moa" ? "MOA" : "mrad"} (${esc(clic.src)}). ` : "Indique la valeur d'un clic de cette arme dans l'onglet Analyse pour avoir le nombre de clics. "}${entreSeances ? "Le bruit est jugé sur l'écart entre tes séances, plus grand que celui des coups : il faut un décalage net et régulier d'une séance à l'autre pour conseiller un réglage. " : k >= 2 ? "Le bruit est jugé sur les coups et sur l'écart entre séances. " : ""}${depuis ? "" : "À suivre seulement si la hausse n'a pas bougé pendant ces séances : sinon, note la date du dernier réglage ci-dessous."}</p>${champ}`;
+  const ecartes = nf ? ` Calculé sans ${nf > 1 ? "les " + nf + " coups écartés" : "le coup écarté"}.` : "";
+  const parJour = `${prises.length} séance${prises.length > 1 ? "s" : ""}${nj < prises.length ? `, ${nj} jour${nj > 1 ? "s" : ""} de tir` : ""}`;
+  const noteClic = clic ? `Clic de ${fmt(clic.v, clic.v < 0.1 ? 3 : 2)} ${clic.unit === "moa" ? "MOA" : "mrad"} (${esc(clic.src)}).` : "Indique la valeur d'un clic de cette arme dans l'onglet Analyse pour avoir le nombre de clics.";
+  if (!("seuil" in b)) return `<div class="corr">${titre}<b>ne touche à rien pour l'instant.</b> Un seul jour de tir${depuis ? " depuis ce réglage" : ""} (${parJour}), c'est trop peu pour savoir si l'écart vient de la hausse ou de ce jour-là.</div>
+    <p class="note">Les séances d'un même jour se ressemblent (même lumière, même forme) : elles comptent pour une seule fois. Reviens après un deuxième jour de tir.${ecartes}</p>${champ}`;
+  // phrase sans statistique : point moyen, sens de la correction, ou « ne touche à rien »
+  const fx = Math.abs(b.mx) > b.seuil * b.seX, fy = Math.abs(b.my) > b.seuil * b.seY;
+  const ou = `${fmt(Math.abs(b.mx), 0)} mm ${b.mx > 0 ? "à droite" : "à gauche"} et ${fmt(Math.abs(b.my), 0)} mm ${b.my > 0 ? "en haut" : "en bas"}`;
+  /** @param {number} v @param {boolean} h */
+  const corr = (v, h) => { const n = clics(v); return `${n != null ? `<b>${n} clic${n > 1 ? "s" : ""}</b>` : `<b>${fmt(Math.abs(v), 0)} mm</b>`} ${h ? (v > 0 ? "vers la gauche" : "vers la droite") : (v > 0 ? "vers le bas" : "vers le haut")}`; };
+  const verdict = !fx && !fy ? `<b>ne touche à rien.</b> Ton point moyen est à ${ou} du centre, mais cet écart n'est pas assez net ni assez régulier d'un jour de tir à l'autre pour dire si c'est la hausse ou la séance.`
+    : `corrige de ${[fx ? corr(b.mx, true) : "", fy ? corr(b.my, false) : ""].filter(Boolean).join(" et ")}${!fx ? ", ne touche pas à la dérive" : !fy ? ", ne touche pas à la hauteur" : ""}. Ton point moyen est à ${ou} du centre, du même côté jour après jour.`;
+  return `<div class="corr">${titre}${verdict}</div>
+    <p class="note">Sur ${parJour}. Chaque jour de tir compte pour une seule fois. Plus tu as de jours qui penchent du même côté, plus un petit écart suffit ; avec 2 jours, il faut un écart énorme.${ecartes} ${noteClic}${depuis ? "" : " À suivre seulement si la hausse n'a pas bougé pendant ces séances : sinon, indique ci-dessous quand tu l'as réglée."}</p>${champ}`;
 }
 /**
  * Carte du nuage : même cible que plotSVG ; coups en cyan, ceux de la dernière séance en orange (ou une couleur par séance),
@@ -808,7 +818,11 @@ $("fRestore").onchange = async () => {
   const lusT = Array.isArray(r.tireurs) ? r.tireurs : [];
   lusT.forEach((t0, rang) => { const t = tireursLus([t0])[0]; if (!t) return;
     const cur = tireurs.find(x => x.nom === t.nom) || (rang === 0 ? tireurs[0] : null);   // son propriétaire = le tien
-    if (cur){ for (const a of t.armes) if (!cur.armes.some(b => b.arme === a.arme && b.cal === a.cal)) cur.armes.push(a); }
+    if (cur){ for (const a of t.armes){ const b = cur.armes.find(b => b.arme === a.arme && b.cal === a.cal);
+      if (!b){ cur.armes.push(a); continue; }
+      // v57 : un téléphone neuf a déjà le X-Five dans sa liste par défaut, sans date ni clic : on reprend ceux de la sauvegarde
+      if (a.hausse && !b.hausse) b.hausse = a.hausse;
+      if (!(Number(b.click) > 0) && a.click != null && Number(a.click) > 0){ b.click = a.click; if (a.unit) b.unit = a.unit; } } }
     else tireurs.push({nom: t.nom, armes: t.armes}); });
   if (lusT.length){ saveTireurs(); renderTireurs(); }
   // séances abîmées d'une sauvegarde v42 : reprises à part, sans doublon
