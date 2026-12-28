@@ -1,0 +1,29 @@
+{
+  "permissions": {
+    "deny": [
+      "Bash(git push origin main:*)",
+      "Bash(git push --force:*)",
+      "Bash(git push -f:*)"
+    ],
+    "ask": [
+      "Bash(node tests/detection.test.cjs --record:*)",
+      "Bash(npm run banc -- --record:*)",
+      "Edit(**/tests/attendu*.json)",
+      "Edit(**/tests/verite-*.json)"
+    ]
+  },
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write|MultiEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/types.cjs\"",
+            "timeout": 120
+          }
+        ]
+      }
+    ]
+  }
+}

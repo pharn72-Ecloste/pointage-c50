@@ -43,6 +43,7 @@ pas à pas, sans jargon, et propose toujours le chemin le plus simple.
 | `tests/attendu*.json` | Résultats de référence, vérifiés sur l'image et contre le comptage de l'utilisateur. |
 | `tests/verite-*.json` | Vérité terrain : positions de l'utilisateur après correction, tirées de sa sauvegarde `.json`. Base du banc d'essai. |
 | `docs/PASSATION.md` | Historique, mesures au pied à coulisse, décisions et pistes. |
+| `.claude/settings.json`, `.claude/hooks/types.cjs` | Réglages des sessions Claude Code (28/12, aucun effet sur l'appli) : refus d'un envoi direct ou forcé sur `main`, question avant `--record` et avant toute modification de `tests/attendu*.json` ou `tests/verite-*.json`, vérification des types après chaque modification d'un `.js`, `.cjs` ou `.ts` (sautée sans `npm install`). Depuis le 28/12, `main` est aussi protégée sur GitHub : la fusion exige le check « banc » vert, administrateur compris. |
 | `.github/workflows/banc.yml` | Banc d'essai (`npm test`) lancé par GitHub sur chaque demande de fusion vers `main` : voyant vert ou rouge sur la page de la demande. |
 
 ## Mise en ligne
