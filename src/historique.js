@@ -148,7 +148,7 @@ async function initStore(){
   }
   await reprendBrouillon();
 }
-const LIGNE_LOCALE = "Données enregistrées sur cet appareil · v57";
+const LIGNE_LOCALE = "Données enregistrées sur cet appareil · v58";
 /** Numéro de version affiché sous le titre (v48 : écrit aussi dans un fichier partagé). */
 const versionAppli = () => (LIGNE_LOCALE.match(/v\d+/) || [""])[0];
 // v36 : écrit l'historique ; si le navigateur refuse (stockage plein, désactivé, nettoyé), le dit au lieu de répondre « enregistré ».
@@ -670,7 +670,9 @@ function renderDetail(){
       <button class="arr" id="bNextS" aria-label="Séance suivante" ${i >= 0 && i < liste.length-1 ? "" : "disabled"}>▶</button></div>
     <div class="hplot" id="dPlot">${plotSVG(st)}</div>
     <label class="nopt"><input type="checkbox" id="dNuage" ${s.horsNuage === true ? "" : "checked"}> Compter cette séance dans le nuage</label>
-    <div class="msg" id="dNuageMsg"></div></div><div>
+    <div class="msg" id="dNuageMsg"></div>
+    <div class="row nopt"><span>Cible de travers ?</span><button class="btn ghost" id="bTourG" title="Tourne tous les coups de la séance d'un quart de tour, dans le sens inverse des aiguilles d'une montre">↺ ¼ tour</button><button class="btn ghost" id="bTourD" title="Tourne tous les coups de la séance d'un quart de tour, dans le sens des aiguilles d'une montre">↻ ¼ tour</button></div>
+    <div class="msg" id="dTourMsg"></div></div><div>
     <h2 style="font-family:var(--display);font-weight:600;font-size:20px;margin:0 0 4px;text-transform:uppercase;letter-spacing:.04em">${esc(fmtDate(s.date))} · ${esc(s.arme)} · ${esc(s.distanceM)} m</h2>
     <p class="muted" style="margin:0 0 4px">Tireur : <b>${esc(tireurOf(s))}</b></p>
     <p class="muted" style="margin:0 0 10px">${esc(s.calibre||"")}${s.mun?` · ${esc(s.mun)}`:""}${s.pos?` · ${esc(s.pos)}`:""} · ${st.n} coups · ${st.total} pts (${fmt(st.dec,1)}) · ${st.x} X${s.v0?` · ${fmt(s.v0,0)} m/s${s.vsd?` (σ ${fmt(s.vsd,1)})`:""}`:""}${s.note?` · ${esc(s.note)}`:""}</p>
@@ -711,6 +713,23 @@ function renderDetail(){
   if (dNuage instanceof HTMLInputElement) dNuage.onchange = async () => {
     const ok = await compteDansNuage(s, dNuage.checked);
     if (!ok){ dNuage.checked = !dNuage.checked; const m = $dyn("dNuageMsg"); if (m){ m.className = "msg err"; m.textContent = "Échec de l'enregistrement. Réessaie."; } } };
+  // v58 : séance enregistrée avec la cible couchée (photo prise à plat, 27/12) : ses coups tournent d'un quart de tour autour du
+  // centre. La distance au centre ne change pas, donc ni les points ni les points corrigés ; le point moyen et la hausse, si.
+  /** @param {1 | -1} sens 1 : sens des aiguilles d'une montre */
+  const tourne = async sens => {
+    /** @type {CoupSauve[]} */
+    const shots = s.shots.map(p => { const x = sens > 0 ? p[1] : -p[1], y = sens > 0 ? -p[0] : p[0];
+      /** @type {CoupSauve} */ const q = p.length === 4 ? [x + 0, y + 0, p[2], p[3]] : [x + 0, y + 0, p[2]]; return q; });
+    try {
+      if (store.kind === "db"){ const doc = sansId({...s, shots}); await store.db.collection("seances").doc(String(s.id)).set(doc); s.shots = shots; }
+      else { const avant = s.shots; s.shots = shots; if (!persistSessions()){ s.shots = avant; throw new Error("écriture refusée"); } }
+      renderHistory();
+      const m = $dyn("dTourMsg"); if (m){ m.className = "msg ok"; m.textContent = `Coups tournés d'un quart de tour ${sens > 0 ? "vers la droite" : "vers la gauche"}. Les points ne changent pas ; le point moyen et le conseil de hausse, si.`; }
+    } catch(e){ const m = $dyn("dTourMsg"); if (m){ m.className = "msg err"; m.textContent = "Échec de l'enregistrement. Réessaie."; } }
+  };
+  const bTourG = $dyn("bTourG"), bTourD = $dyn("bTourD");
+  if (bTourG) bTourG.onclick = () => tourne(-1);
+  if (bTourD) bTourD.onclick = () => tourne(1);
   const bRapH = $dyn("bRapH"); if (bRapH) bRapH.onclick = () => telechargeRapport(s, tireurOf(s), 0, $type("rapHMsg", HTMLElement));
   const bInfo = $dyn("bInfo"); if (bInfo) bInfo.onclick = () => { editInfo = true; confirmDel = false; renderDetail(); };
   const bInfoNo = $dyn("bInfoNo"); if (bInfoNo) bInfoNo.onclick = () => { editInfo = false; renderDetail(); };

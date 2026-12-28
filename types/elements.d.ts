@@ -27,6 +27,7 @@ interface ElementsC50 {
   "bNext": HTMLElementTagNameMap["label"];
   "bPick": HTMLElementTagNameMap["button"];
   "bPrevPhoto": HTMLElementTagNameMap["button"];
+  "bQuart": HTMLElementTagNameMap["button"];
   "bRapport": HTMLElementTagNameMap["button"];
   "brouillonBox": HTMLElementTagNameMap["div"];
   "bSave": HTMLElementTagNameMap["button"];
