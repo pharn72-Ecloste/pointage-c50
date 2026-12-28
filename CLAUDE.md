@@ -53,8 +53,8 @@ puis propose la fusion.
 
 À chaque livraison :
 
-1. Incrémente le numéro de version affiché sous le titre : cherche `· v58` dans `src/historique.js`.
-2. Incrémente le nom du cache dans `sw.js` (`pointage-c50-v58`). Un test vérifie que les deux numéros sont égaux.
+1. Incrémente le numéro de version affiché sous le titre : cherche `· v59` dans `src/historique.js`.
+2. Incrémente le nom du cache dans `sw.js` (`pointage-c50-v59`). Un test vérifie que les deux numéros sont égaux.
 3. Dis à l'utilisateur quel numéro il doit lire sur son téléphone pour confirmer la mise à jour.
 
 Les séances sont stockées dans le `localStorage` du téléphone (`c50_seances`, `c50_settings`,
@@ -386,7 +386,12 @@ réécrire la référence pour faire passer un test, c'est perdre le garde-fou.
   (Chromium), photo du 13/12 : 3 oubliés, 4 douteux, 1 à recentrer, comme la maquette (test d'intégration). Temps : 3,3 s par photo dans
   Chromium de bureau sur un cœur, 5,3 s mesurés sur le S21 avec la page d'essai ; mémoire stable sur 10 photos de suite (tampon et
   canvas réutilisés). Premier usage : environ 49 Mo à télécharger avec du réseau. GitHub Pages n'est pas isolé (cross-origin) : un
-  seul cœur. Le modèle a vu les séances d'entraînement : ses chiffres sur ces photos-là sont optimistes. Jamais essayé au stand ni dans
+  seul cœur. v59 : le service worker ajoute lui-même les en-têtes COOP `same-origin` et COEP `credentialless` aux réponses de
+  l'appli (`ISOLE`, `isole` dans `sw.js`) ; dès la deuxième ouverture la page est isolée et le second avis calcule sur 4 cœurs
+  (`coeursAvis`, écrit en fin de la ligne « Écran : » de l'Historique). 13/12 dans Chromium de bureau : 4,0 s → 1,1 s de calcul,
+  4,3 s → 1,5 s du bouton à la réponse, détections identiques au dix-millième (test d'intégration v59 : mêmes propositions
+  qu'avec un cœur, polices de Google chargées, isolée hors ligne). Non vérifié sur Samsung Internet : s'il ignore ces en-têtes,
+  un seul cœur comme avant. Le modèle a vu les séances d'entraînement : ses chiffres sur ces photos-là sont optimistes. Jamais essayé au stand ni dans
   l'appli sur le S21 : à confirmer par l'utilisateur.
   v54 (deux restes du contrôle de la v53) : un coup à la fois en pointillé et douteux ou à recentrer n'a plus qu'une ligne, dans
   « Second avis », et une seule réponse : garder le coup, le déplacer ou le laisser où il est confirme aussi sa position (13/12 :

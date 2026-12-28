@@ -1,5 +1,5 @@
 // Pointage C50 : fonctionne hors ligne (stand sans réseau).
-const CACHE = "pointage-c50-v58";
+const CACHE = "pointage-c50-v59";
 // v38 : le code est réparti en modules (src/). Chaque fichier doit figurer ici, sinon l'appli ne démarre pas hors ligne
 // (tests/unit/regles.test.js vérifie que la liste est complète).
 const MODULES = ["commun", "score", "calage", "detection", "series", "interface", "donnees", "historique", "longue-vue", "stand", "partage", "rapport", "avis", "second-avis", "main"]
@@ -19,6 +19,19 @@ const NAV_MAX_MS = 3000;                     // v37 : au-delà, la page vient du
 const CACHE_MODELE = "pointage-c50-modele-1";
 const estModele = u => u.origin === self.location.origin && u.pathname.startsWith(scope() + "modele/");
 
+// v59 : isolation cross-origin. GitHub Pages ne permet pas d'envoyer les en-têtes COOP / COEP ; le service worker les ajoute
+// aux réponses de l'appli qu'il sert. La page devient « crossOriginIsolated » dès la deuxième ouverture (la première n'est pas
+// encore servie par lui) et le second avis peut calculer sur 4 cœurs au lieu d'un (src/second-avis.js) : 13/12, Chromium de
+// bureau, 4,0 s → 1,1 s par photo, détections identiques. « credentialless » laisse passer les polices de Google sans
+// en-tête particulier. Un navigateur qui ne connaît pas ces en-têtes les ignore : un seul cœur, comme avant.
+const ISOLE = { "cross-origin-opener-policy": "same-origin", "cross-origin-embedder-policy": "credentialless" };
+/** @param {Response} r */
+function isole(r){
+  if (!r || r.type !== "basic" && r.type !== "default") return r;   // réponse opaque (polices) : intouchable, et inutile
+  const h = new Headers(r.headers);
+  for (const [k, v] of Object.entries(ISOLE)) h.set(k, v);
+  return new Response(r.body, { status: r.status, statusText: r.statusText, headers: h });
+}
 const scope = () => new URL(self.registration.scope).pathname;
 const typeDe = r => r.headers.get("content-type") || "";
 // v37 : seule une vraie page de l'appli remplace la copie hors ligne (pas une erreur 503 ou 404 de GitHub Pages)
@@ -95,18 +108,18 @@ async function ouvrirPage(e){
   const neuve = await Promise.race([essai.catch(() => null), attendre(NAV_MAX_MS)]);
   const nom = neuve || await coquilleCourante();
   const page = nom ? await (await caches.open(nom)).match("./index.html") : null;
-  if (!page) return fetch(e.request);   // aucune coquille complète en cache : le réseau seul
+  if (!page) return isole(await fetch(e.request));   // aucune coquille complète en cache : le réseau seul
   if (e.resultingClientId) parPage.set(e.resultingClientId, nom);
   e.waitUntil(self.clients.matchAll().then(cs => {   // oublie les pages fermées
     const vivantes = new Set(cs.map(c => c.id));
     for (const id of parPage.keys()) if (id !== e.resultingClientId && !vivantes.has(id)) parPage.delete(id);
   }));
-  return page;
+  return isole(page);
 }
 async function servirModule(e){
   const nom = parPage.get(e.clientId) || await coquilleCourante();
   const hit = nom ? await (await caches.open(nom)).match(e.request, { ignoreSearch: true }) : null;
-  return hit || fetch(e.request);
+  return isole(hit || await fetch(e.request));
 }
 self.addEventListener("fetch", e => {
   if (e.request.method !== "GET") return;
@@ -119,10 +132,10 @@ self.addEventListener("fetch", e => {
   if (estModele(new URL(e.request.url))) return e.respondWith(caches.open(CACHE_MODELE).then(c => c.match(e.request).then(hit => hit || fetch(e.request).then(r => {
     if (r.ok && r.type === "basic" && r.status === 200) c.put(e.request, r.clone()).catch(() => {});   // stockage plein : le second avis marche, sans copie hors ligne
     return r;
-  }))));
+  }))).then(isole));
   // polices et fichiers : cache d'abord
   e.respondWith(caches.match(e.request).then(hit => hit || fetch(e.request).then(r => {
     if (r.ok || r.type === "opaque"){ const cp = r.clone(); caches.open(CACHE).then(c => c.put(e.request, cp)); }
     return r;
-  })));
+  })).then(isole));
 });
