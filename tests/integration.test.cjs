@@ -1072,3 +1072,58 @@ test("v57 : une journée = une mesure, seuil de Student ; la date du réglage su
   assert.deepEqual(erreurs, []);
   await contexte.close();
 });
+
+test("v58 : cible photographiée couchée (27/12) : remise droite par les chiffres, quart de tour à la main, séance enregistrée tournée", async () => {
+  const { contexte, page, erreurs } = await ouvrir();
+  const p24 = path.join(RACINE, "tests", "photos", "2026-12-24_photo1.jpg");
+  /** @returns {Promise<{ w: number, h: number, shots: { x: number, y: number }[] }>} */
+  const etat = () => page.evaluate(() => { const c = /** @type {{ state: { img: HTMLCanvasElement }, currentShots: () => { x: number, y: number }[] }} */ (/** @type {unknown} */ (window.__c50));
+    return { w: c.state.img.width, h: c.state.img.height, shots: c.currentShots() }; });
+  const charge = async (/** @type {string} */ f) => {
+    await page.evaluate(() => { /** @type {{ prev?: unknown }} */ (/** @type {unknown} */ (window)).prev = /** @type {{ img?: HTMLCanvasElement } | undefined} */ (window.__c50?.state)?.img; });
+    await page.setInputFiles("#fileGal", f);
+    await page.waitForFunction(() => /** @type {{ img?: HTMLCanvasElement } | undefined} */ (window.__c50?.state)?.img !== /** @type {{ prev?: unknown }} */ (/** @type {unknown} */ (window)).prev, null, { timeout: 60000 });
+    await page.waitForTimeout(300);
+  };
+  await page.fill("#fShots", "10");
+  await charge(p24); const droite = await etat();
+  assert.ok(droite.h > droite.w); assert.ok(droite.shots.length >= 9);   // 9 sur 10 au banc en rendu normal (trou sur le « 7 »)
+  assert.doesNotMatch(await page.textContent("#hint") || "", /remise droite/);
+  assert.equal(await page.isHidden("#bQuart"), false);
+  // même photo couchée, haut de la cible à droite, comme celle du 27/12 (tournée dans la page, en PNG : pixels identiques)
+  const b64 = await page.evaluate(async () => { const im = new Image(); im.src = "tests/photos/2026-12-24_photo1.jpg"; await im.decode();
+    const c = document.createElement("canvas"); c.width = im.naturalHeight; c.height = im.naturalWidth; const x = c.getContext("2d");
+    if (!x) throw new Error("canvas"); x.translate(c.width, 0); x.rotate(Math.PI/2); x.drawImage(im, 0, 0);
+    return c.toDataURL("image/png").slice(22); });
+  const couchee = path.join(TMP, "couchee-24.png"); fs.writeFileSync(couchee, Buffer.from(b64, "base64"));
+  await charge(couchee); const redressee = await etat();
+  assert.match(await page.textContent("#hint") || "", /Photo remise droite/);
+  assert.ok(redressee.h > redressee.w, "photo pas remise droite");
+  assert.equal(redressee.shots.length, droite.shots.length);
+  for (const s of droite.shots) assert.ok(redressee.shots.some(t => Math.hypot(t.x - s.x, t.y - s.y) <= 1.5), `coup ${JSON.stringify(s)} perdu`);
+  // le partage recopie la photo droite, dans le même sens que les coups
+  const { doc } = await fichierPartage(page);
+  assert.ok(doc.photos[0].hauteur > doc.photos[0].largeur);
+  // « ↻ Quart de tour » : la photo tourne encore d'un quart, puis revient droite après trois de plus
+  await page.click("#bQuart"); await page.waitForFunction(() => { const i = /** @type {{ img?: HTMLCanvasElement } | undefined} */ (window.__c50?.state)?.img; return !!i && i.width > i.height; });
+  assert.match(await page.textContent("#hint") || "", /Photo tournée d'un quart de tour/);
+  for (let k = 0; k < 3; k++){ const avant = await etat(); await page.click("#bQuart");
+    await page.waitForFunction(w => { const i = /** @type {{ img?: HTMLCanvasElement } | undefined} */ (window.__c50?.state)?.img; return !!i && i.width !== w; }, avant.w); }
+  const fin = await etat(); assert.ok(fin.h > fin.w); assert.equal(fin.shots.length, droite.shots.length);
+  // séance enregistrée couchée : ↻ dans l'historique tourne ses coups autour du centre, points inchangés
+  await enregistre(page);
+  const [s0] = await historique(page);
+  await page.click("#tab-hi"); await page.click("#histBody tr[data-id]");
+  const pts = () => page.evaluate(() => document.getElementById("detail")?.querySelector("h2 + p + p")?.textContent || "");
+  const avantPts = (await pts()).match(/(\d+) pts/)?.[1];
+  await page.click("#bTourD");
+  await page.waitForFunction(() => /quart de tour vers la droite/.test(document.getElementById("dTourMsg")?.textContent || ""));
+  const [s1] = await historique(page);
+  /** @type {number[][]} */ const a = /** @type {number[][]} */ (s0.shots), b = /** @type {number[][]} */ (s1.shots);
+  a.forEach((p, i) => { assert.equal(b[i]?.[0], p[1] + 0); assert.equal(b[i]?.[1], -p[0] + 0); assert.equal(b[i]?.[2], p[2]); });
+  assert.equal((await pts()).match(/(\d+) pts/)?.[1], avantPts);
+  await page.click("#bTourG"); await page.waitForFunction(() => /vers la gauche/.test(document.getElementById("dTourMsg")?.textContent || ""));
+  assert.deepEqual((await historique(page))[0].shots, s0.shots);
+  assert.deepEqual(erreurs, []);
+  await contexte.close();
+});

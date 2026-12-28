@@ -53,8 +53,8 @@ puis propose la fusion.
 
 À chaque livraison :
 
-1. Incrémente le numéro de version affiché sous le titre : cherche `· v57` dans `src/historique.js`.
-2. Incrémente le nom du cache dans `sw.js` (`pointage-c50-v57`). Un test vérifie que les deux numéros sont égaux.
+1. Incrémente le numéro de version affiché sous le titre : cherche `· v58` dans `src/historique.js`.
+2. Incrémente le nom du cache dans `sw.js` (`pointage-c50-v58`). Un test vérifie que les deux numéros sont égaux.
 3. Dis à l'utilisateur quel numéro il doit lire sur son téléphone pour confirmer la mise à jour.
 
 Les séances sont stockées dans le `localStorage` du téléphone (`c50_seances`, `c50_settings`,
@@ -278,7 +278,20 @@ réécrire la référence pour faire passer un test, c'est perdre le garde-fou.
   papier saturé en scène très claire : rien ne peut le prouver, le statut le dit.
   « Retirer le dernier coup » retire une fausse annonce en direct.
 - La rotation de la première photo n'est pas corrigée (seule la rotation entre photos d'une série l'est) :
-  une photo penchée fausse la répartition horizontal/vertical, pas le score.
+  une photo penchée fausse la répartition horizontal/vertical, pas le score. Depuis la v58, une cible couchée ou tête en bas
+  (quart de tour exact) est remise droite, voir plus bas ; un petit angle ne l'est toujours pas.
+- Cible couchée (v58, `quartsPourRedresser` et `tourneCanvas` dans `src/series.js`) : une cible posée à plat et photographiée
+  d'au-dessus arrive souvent couchée, le téléphone écrivant une orientation fausse dans la photo (S21, 27/12 : quatre photos de
+  travers d'un quart de tour étiquetées « tournée de 180° » ; un fichier « Partager cette séance » plaçait le tir 29 mm à droite au
+  lieu de 29 mm trop haut). À la première analyse de chaque photo, les douze chiffres blancs du visuel (9, 8, 7 sur les axes) disent
+  le sens : un chiffre est plus haut que large, un « 7 » a son encre en haut. Si la cible n'est pas droite, la photo est tournée puis
+  recalée, et un message le dit. Mesuré le 28/12 : 72 photos du banc tournées dans les 4 sens, 280 justes, 8 sans réponse, 0 faux ;
+  86 photos reçues, 5 redressées (toutes justes à l'œil), 0 faux. Le banc est inchangé (toutes ses photos sont droites). Les quarts
+  de tour sont gardés par fichier pour la séance (`quarts`, `src/interface.js`) : la revue d'un lot et « Partager cette séance »
+  reprennent la photo dans le même sens. « ↻ Quart de tour » (séance d'une seule photo, hors lot) tourne la photo d'un quart de
+  plus et la réanalyse (retouches perdues). Dans le détail d'une séance de l'historique, « ↺ ¼ tour » et « ↻ ¼ tour » tournent ses
+  coups autour du centre (format inchangé, points inchangés, point moyen et hausse changés). Une cible d'un autre modèle, sans chiffres
+  blancs lisibles, n'est jamais tournée d'office. Jamais essayé sur le S21.
 - Service worker (v37) : seule une vraie page de l'appli (réponse correcte, HTML, adresse de l'appli) remplace la copie hors
   ligne ; au-delà de 3 s de réseau, la page vient du cache et la réponse tardive met le cache à jour. Avant, une erreur 503 ou 404
   de GitHub Pages, ou une autre page du site, remplaçait l'appli hors ligne. Vérifié sur un serveur local avec Chromium, pas sur

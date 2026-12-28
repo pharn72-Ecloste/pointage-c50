@@ -4,7 +4,7 @@ import { $, R_BLACK, R_X, ZONE_W, avecDelai, calMm, clicVal, ctx2d, distM, fmt, 
 import { DOUTE_MM, analyzeFliers, computeStats, fourchette, partHausse, scoreOf, scoreShot } from "./score.js";
 import { calibrate, getCal, imgToMm, mmToImg, rgbHSV } from "./calage.js";
 import { detectAndMerge, detectHoles, prepareNextSeries, serColor } from "./detection.js";
-import { alignToPrev, diffRefine } from "./series.js";
+import { alignToPrev, diffRefine, quartsPourRedresser, tourneCanvas } from "./series.js";
 import { armeCourante, armeLabel, curTireur, markPreset, nouvelleSeance, saveSettings, saveTireurs, tireurs } from "./historique.js";
 import { esc } from "./donnees.js";
 import { lvCrop, lvFindOculaire } from "./longue-vue.js";
@@ -334,8 +334,14 @@ function refusImage(file){
 function decodeFile(file){
   const refus = refusImage(file);
   if (refus) return Promise.reject(new Error(refus));
-  return avecDelai(decodeImage(file), DELAI_DECODAGE, `Lecture de « ${file.name} »`);
+  return avecDelai(decodeImage(file), DELAI_DECODAGE, `Lecture de « ${file.name} »`).then(c => tourneCanvas(c, quarts.get(file) || 0));
 }
+// v58 : quarts de tour appliqués à chaque photo pour remettre la cible droite (lecture des chiffres à la première analyse, ou
+// bouton « ↻ Quart de tour »). Gardés pour la séance seulement : la revue d'un lot redécode ses photos et doit les retrouver
+// tournées comme à l'analyse, « Partager cette séance » recopie la photo dans le même sens que les coups.
+/** @type {WeakMap<File, number>} */ const quarts = new WeakMap();
+/** Quarts de tour (sens des aiguilles d'une montre) appliqués à cette photo. @param {File} file @returns {number} */
+const quartDe = file => quarts.get(file) || 0;
 /** @param {File} file @returns {Promise<HTMLCanvasElement>} */
 function decodeImage(file){
   return new Promise((ok, ko) => {
@@ -442,7 +448,7 @@ function lotRenderList(){
       + `<button class="btn ghost" data-up="${i}" ${i?"":"disabled"} aria-label="Monter">↑</button><button class="btn ghost" data-dn="${i}" ${i<n-1?"":"disabled"} aria-label="Descendre">↓</button><button class="btn ghost" data-rm="${i}" aria-label="Retirer">✕</button></div>`; }).join("");
 }
 $("fileLot").onchange = () => { const inp = $("fileLot"), files = [...(inp.files || [])]; inp.value = ""; if (!files.length || occupe()) return;
-  lotEnd(); const {items, ordre} = lotSort(files), l = {items, k: 0, master: [], hidden: []}; lot = l;
+  lotEnd(); const {items, ordre} = lotSort(files), l = {items, k: 0, master: [], hidden: []}; lot = l; $("bQuart").hidden = true;
   $("lotOrder").textContent = `(${ordre} : vérifie l'ordre, retire les doublons, indique les coups de chaque photo)`;
   $("lotAll").value = String(nbCoups() || 1); l.items.forEach(it => it.coups = +$("lotAll").value);
   $("lotProg").textContent = ""; $("lotBox").hidden = false; lotRenderList(); };
@@ -577,6 +583,15 @@ function restorePhoto(){
 $("bPrevPhoto").onclick = restorePhoto;
 $("fileCam").onchange = () => { const inp = $("fileCam"); loadFile(inp.files?.[0]); inp.value=""; };
 $("fileGal").onchange = () => { const inp = $("fileGal"); loadFile(inp.files?.[0]); inp.value=""; };
+// v58 : « ↻ Quart de tour » (séance d'une seule photo) : la photo est tournée d'un quart de tour de plus, dans le sens des aiguilles
+// d'une montre, puis analysée de nouveau comme si on venait de l'importer. Les retouches faites à la main sont perdues.
+$("bQuart").onclick = () => {
+  const p = photosSeance[0]; if (occupe() || lot || photosSeance.length !== 1 || !p) return;
+  const f = p.file; quarts.set(f, (quartDe(f) + 1) % 4);
+  decodeFile(f).then(c => { notePhoto(f, null); setImage(c, false, false);
+    $("hint").innerHTML = `<b>Photo tournée d'un quart de tour</b> et analysée de nouveau. Touche encore « ↻ Quart de tour » si les chiffres ne sont pas droits.`; },
+    e => { $("hint").innerHTML = `<b>Photo non tournée.</b> ${esc(msgErreur(e))}`; });
+};
 // v44 : « Photo série suivante » de la barre Stand (appareil photo direct) suit le même chemin que le bouton de la barre d'outils
 /** @param {HTMLInputElement} inp */
 // v45 : rien en revue d'une série ancienne d'un lot (bouton caché) : la photo serait comparée à la série affichée
@@ -595,13 +610,22 @@ stage.addEventListener("drop", e => { e.preventDefault(); loadFile(e.dataTransfe
  * @param {HTMLCanvasElement} canvas @param {boolean} isSample @param {boolean} [next] photo de la série suivante
  */
 function setImage(canvas, isSample, next){
+  const fichier = isSample ? null : photoEnCours;
   state.img = canvas; state.sample = isSample; state.undo = []; $("bUndo").disabled = true;
   if (!next && !isSample) nouvelleSeance();
   if (!isSample) suitPhotos(next); else { photoEnCours = null; photosSeance = []; }   // v45 : le brouillon ne prolonge plus la séance enregistrée avant
   if (!next){ state.inkGrid = null; state.curSeries = 0; state.prevGrid = null; state.prevHoleGrid = null; state.prevDigits = null; state.prevRings = null; state.prevRingTh = 0; state.ringRef = null; state.prevPts = null; state.prevTex = null; state.prevLum = null; state.prevCol = null; state.carry = null; state.a1mm = null; state.holeHue = null; state.lastAlign = null; }
   $("badge").hidden = !isSample && !next;
   $("badge").textContent = isSample ? "Exemple · importe ta photo" : `Série ${state.curSeries+1}`;
-  const ok = calibrate(), doute = ok && state.calSuspect;
+  let ok = calibrate(), doute = ok && state.calSuspect;
+  // v58 : photo d'un fichier pas encore vue : si les chiffres imprimés disent que la cible est couchée ou tête en bas, la photo
+  // est tournée puis recalée. Une photo déjà tournée (revue d'un lot, bouton « ↻ Quart de tour ») n'est pas relue.
+  let redressee = 0;
+  if (fichier && !quarts.has(fichier)){
+    const q = ok && !doute ? quartsPourRedresser(getCal()) : null;
+    quarts.set(fichier, q || 0);
+    if (q){ state.img = tourneCanvas(state.img, q); redressee = q; ok = calibrate(); doute = ok && state.calSuspect; }
+  }
   if (next && ok && !doute){ alignToPrev(); }
   const calN = getCal();
   const old = next && state.carry && calN ? state.carry.map(c => { const p = mmToImg(calN, c.mm.x, c.mm.y);
@@ -615,6 +639,8 @@ function setImage(canvas, isSample, next){
   // photo importée par « Photo série suivante » : bouton pour la retirer, et alerte si elle n'apporte rien de nouveau
   if (!next || !nextFromFile){ if (!next) photoSnap = null; nextFromFile = null; }
   $("bPrevPhoto").hidden = !photoSnap;
+  $("bQuart").hidden = !fichier || !!lot || photosSeance.length !== 1;
+  if (redressee) $("hint").innerHTML = `<b>Photo remise droite</b> (cible ${redressee === 2 ? "tête en bas" : "couchée"}, lue sur les chiffres imprimés). Si elle n'est pas droite, touche « ↻ Quart de tour ». ` + $("hint").innerHTML;
   if (next && nextFromFile){ const {meme} = nextFromFile; nextFromFile = null;
     const nouv = state.holes.filter(h => (h.s||0) === state.curSeries && !h.est).length, nS = state.curSeries + 1;
     if (meme) $("hint").innerHTML = `<b>Même fichier que la photo précédente.</b> Si tu l'as importé deux fois par erreur, touche « Annuler la dernière photo » : la série ${nS} disparaîtra avec elle.`;
@@ -917,4 +943,4 @@ $("bAvis").onclick = async () => {
   } finally { avisEnCours = false; b.disabled = !!(lot && !lot.running && lot.k !== lot.items.length - 1); }
 };
 
-export { currentShots, photosDeLaSeance, surAvantPhoto, surRefresh, fit, lot, lotEnd, lotShow, makeSample, occupe, refresh, renderSeries, resize, setImage, stage, toScreen };
+export { currentShots, photosDeLaSeance, quartDe, surAvantPhoto, surRefresh, fit, lot, lotEnd, lotShow, makeSample, occupe, refresh, renderSeries, resize, setImage, stage, toScreen };

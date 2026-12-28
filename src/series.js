@@ -28,6 +28,70 @@ function digitAngles(cal){
   const thr = med + 0.5*(hi - med);
   return [0,90,180,270].map(a0 => { let sa=0, n=0; for (const [b,a,v] of samp) if (b===a0 && v > thr){ sa += a; n++; } return n >= 30 ? sa/n - a0 : null; });
 }
+// v58 : sens de la cible sur la photo, par quart de tour. Une cible posée à plat et photographiée d'au-dessus arrive souvent
+// couchée : le téléphone ne sait plus comment il est tenu et écrit une orientation fausse dans la photo (S21, 27/12 : quatre
+// photos de travers d'un quart de tour étiquetées « tournée de 180° »). On lit les douze chiffres blancs du visuel (9, 8 et 7
+// sur les quatre axes), imprimés droits quelle que soit leur place : un chiffre est plus haut que large (dispersion de son
+// encre), ce qui dit si la cible est droite ou couchée ; un « 7 » a son encre en haut (la barre), ce qui dit dans quel sens.
+// Mesuré le 28/12 sur les 72 photos du banc tournées dans les quatre sens (288 cas) : 280 justes, 8 sans réponse, 0 faux ;
+// sur 86 photos reçues : 5 redressées (4 couchées du 27/12, 1 tête en bas d'un camarade), toutes justes à l'œil, 0 faux.
+/**
+ * @param {Calage | null} cal
+ * @returns {0 | 1 | 2 | 3 | null} quarts de tour à appliquer à la photo, dans le sens des aiguilles d'une montre, pour la
+ *   remettre droite (0 : déjà droite) ; null si les chiffres ne le disent pas assez nettement
+ */
+function quartsPourRedresser(cal){
+  const img = state.img; if (!cal || !img) return null;
+  const HALF = 9, ST = 0.3, N = Math.round(2*HALF/ST) + 1;
+  // fenêtre de lecture : carré de 200 mm autour du centre
+  const coins = [[-100,-100],[100,-100],[-100,100],[100,100]].map(([x,y]) => mmToImg(cal, x, y));
+  const bx0 = Math.max(0, Math.floor(Math.min(...coins.map(p=>p.x)))), by0 = Math.max(0, Math.floor(Math.min(...coins.map(p=>p.y))));
+  const bx1 = Math.min(img.width-1, Math.ceil(Math.max(...coins.map(p=>p.x)))), by1 = Math.min(img.height-1, Math.ceil(Math.max(...coins.map(p=>p.y))));
+  if (bx1-bx0 < 10 || by1-by0 < 10) return null;
+  const bw = bx1-bx0+1, bh = by1-by0+1, d = ctx2d(img).getImageData(bx0, by0, bw, bh).data;
+  /** @param {number} x @param {number} y @returns {number} */
+  const L = (x, y) => { const xi = Math.round(x)-bx0, yi = Math.round(y)-by0; if (xi<0||yi<0||xi>=bw||yi>=bh) return NaN;
+    const j = (yi*bw+xi)*4; return d[j]*0.3 + d[j+1]*0.59 + d[j+2]*0.11; };
+  /** @type {{r: number, E: number, Tv: number, Tu: number}[]} */ const chiffres = [];
+  for (const r of [37.5, 62.5, 87.5]) for (const [ax, ay] of [[1,0],[0,1],[-1,0],[0,-1]]){
+    const g = new Float32Array(N*N); let manque = 0;
+    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++){
+      const p = mmToImg(cal, r*ax - HALF + i*ST, r*ay + HALF - j*ST), v = L(p.x, p.y); g[j*N+i] = v; if (v !== v) manque++; }
+    if (manque > N*N*0.05) continue;                                  // chiffre hors de la photo
+    const vs = Array.from(g).filter(x => x === x).sort((a, b) => a - b), med = vs[vs.length >> 1], hi = vs[Math.floor(vs.length*0.98)];
+    if (hi - med < 40) continue;                                      // pas de chiffre blanc lisible
+    const seuil = med + 0.5*(hi - med);
+    /** @type {number[]} */ const us = [], vv = [];
+    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) if (g[j*N+i] > seuil){ us.push(-HALF + i*ST); vv.push(HALF - j*ST); }
+    const n = us.length; if (n < 30) continue;
+    const mu = us.reduce((a, b) => a + b, 0)/n, mv = vv.reduce((a, b) => a + b, 0)/n;
+    let suu = 0, svv = 0; for (let k = 0; k < n; k++){ suu += (us[k]-mu)**2; svv += (vv[k]-mv)**2; }
+    const su = [...us].sort((a, b) => a - b), sv = [...vv].sort((a, b) => a - b);
+    /** @param {number[]} a @param {number} f */ const q = (a, f) => a[Math.floor(f*(a.length-1))];
+    const u0 = q(su, 0.02), u1 = q(su, 0.98), v0 = q(sv, 0.02), v1 = q(sv, 0.98);
+    chiffres.push({r, E: (svv - suu)/(svv + suu), Tv: (mv - (v0+v1)/2)/Math.max(1, v1-v0), Tu: (mu - (u0+u1)/2)/Math.max(1, u1-u0)});
+  }
+  /** @param {number[]} a */ const med = a => { const s = [...a].sort((x, y) => x - y); return s[s.length >> 1]; };
+  if (chiffres.length < 6) return null;
+  const E = med(chiffres.map(c => c.E));
+  if (Math.abs(E) < 0.15 || chiffres.filter(c => Math.sign(c.E) === Math.sign(E)).length < 0.75*chiffres.length) return null;
+  const sept = chiffres.filter(c => c.r === 87.5).map(c => E > 0 ? c.Tv : c.Tu);
+  if (sept.length < 2) return null;
+  const T = med(sept);
+  if (Math.abs(T) < 0.05 || sept.filter(t => Math.sign(t) === Math.sign(T)).length < Math.max(2, sept.length - 1)) return null;
+  // haut de la cible : en haut (0), en bas (2), à droite (3 quarts dans le sens des aiguilles), à gauche (1)
+  return E > 0 ? (T > 0 ? 0 : 2) : (T > 0 ? 3 : 1);
+}
+/**
+ * Photo tournée de q quarts de tour dans le sens des aiguilles d'une montre (nouveau canvas).
+ * @param {HTMLCanvasElement} c @param {number} q @returns {HTMLCanvasElement}
+ */
+function tourneCanvas(c, q){
+  q = ((q % 4) + 4) % 4; if (!q) return c;
+  const o = document.createElement("canvas"); o.width = q % 2 ? c.height : c.width; o.height = q % 2 ? c.width : c.height;
+  const x = ctx2d(o, false); x.translate(o.width/2, o.height/2); x.rotate(q*Math.PI/2); x.drawImage(c, -c.width/2, -c.height/2);
+  return o;
+}
 // Orientation de la cible, mesure principale depuis la v22 : image « polaire » des trois anneaux de chiffres blancs
 // (9, 8 et 7, entre 29 et 96 mm du centre) sur 360°. On cherche le décalage angulaire qui superpose au mieux celle de la
 // photo précédente (corrélation). Le centre des pixels blancs des quatre « 9 » (digitAngles) se laissait tirer par un trou
@@ -525,4 +589,4 @@ function alignToPrev(){
   state.handles = handlesFrom(cx, cy, [a*co + b*sn, -a*sn + b*co, c*co + d*sn, -c*sn + d*co]);
 }
 
-export { DIFF_COL, TEX_ALIGN, alignToPrev, changeArea, colorDiff, colorRaster, diffMap, diffRefine, digitAngles, lumRaster, lvColLast, ringPolar, setLvColLast, texGrad, texPoints, texShift };
+export { DIFF_COL, TEX_ALIGN, alignToPrev, quartsPourRedresser, tourneCanvas, changeArea, colorDiff, colorRaster, diffMap, diffRefine, digitAngles, lumRaster, lvColLast, ringPolar, setLvColLast, texGrad, texPoints, texShift };

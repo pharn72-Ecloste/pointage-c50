@@ -14,7 +14,8 @@
 // JSON. « Enregistrer le fichier » le télécharge en .json, pour un téléphone ou un ordinateur sans partage.
 import { $, $type, avecDelai, ctx2d, msgErreur, state } from "./commun.js";
 import { documentPartage, ecartsCoups } from "./donnees.js";
-import { lot, lotShow, occupe, photosDeLaSeance, surRefresh } from "./interface.js";
+import { lot, lotShow, occupe, photosDeLaSeance, quartDe, surRefresh } from "./interface.js";
+import { tourneCanvas } from "./series.js";
 import { seanceCourante, versionAppli } from "./historique.js";
 
 /** @typedef {import("./donnees.js").PhotoPartagee} PhotoPartagee */
@@ -22,6 +23,7 @@ const MAXS = 2600, QUALITE = 0.9, DELAI = 20000, MAIL_MO = 25;
 
 /**
  * Photo relue et réencodée en JPEG, sans ses métadonnées. Pas de recadrage de l'oculaire : l'appli le refait en la relisant.
+ * v58 : tournée comme à l'analyse (cible remise droite), sinon les coups du fichier ne tomberaient plus sur ses trous.
  * @param {File} file @returns {Promise<{blob: Blob, largeur: number, hauteur: number}>}
  */
 async function photoSansMeta(file){
@@ -32,8 +34,9 @@ async function photoSansMeta(file){
     const s = Math.min(1, MAXS / Math.max(im.naturalWidth, im.naturalHeight));
     const c = document.createElement("canvas"); c.width = Math.round(im.naturalWidth * s); c.height = Math.round(im.naturalHeight * s);
     ctx2d(c, false).drawImage(im, 0, 0, c.width, c.height);
-    /** @type {Blob} */ const blob = await new Promise((ok, ko) => c.toBlob(b => b ? ok(b) : ko(new Error("Photo impossible à recopier.")), "image/jpeg", QUALITE));
-    return {blob, largeur: c.width, hauteur: c.height};
+    const t = tourneCanvas(c, quartDe(file));
+    /** @type {Blob} */ const blob = await new Promise((ok, ko) => t.toBlob(b => b ? ok(b) : ko(new Error("Photo impossible à recopier.")), "image/jpeg", QUALITE));
+    return {blob, largeur: t.width, hauteur: t.height};
   } finally { URL.revokeObjectURL(url); }
 }
 /** @param {Blob} b @returns {Promise<string>} contenu en base64, sans le préfixe data: */
