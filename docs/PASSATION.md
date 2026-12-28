@@ -927,6 +927,27 @@ doit finir par « second avis sur 4 cœurs », et le temps d'un second avis (5,3
 Points de l'audit du 22/12 : C1 et M1 à M3 corrigés en v37, M5 (brouillon) en v44, F1 (calage raté dans un lot) en v36. M4 tient
 toujours : deux onglets de l'appli ouverts en même temps peuvent écraser les séances l'un de l'autre (aucune écoute de `storage`).
 
+## v60 (28/12/2026) : audit de sécurité, question avant de restaurer la sauvegarde d'un autre tireur
+
+Audit de sécurité de la v59 demandé par l'utilisateur le 28/12, fait à la main (lecture du code et essais dans Chromium ; l'outil
+Claude Security n'a pas pu tourner dans la session cloud). Une sauvegarde piégée dans tous ses champs texte, restaurée puis importée
+comme autre tireur sous un nom piégé, n'a lancé aucun code, avant comme après rechargement. Rapport PDF : texte échappé (`pdfTexte`).
+`outils/partage.cjs` : date AAAA-MM-JJ obligatoire, rien n'est écrit hors du dossier de sortie. Dépôt : ni clé ni mot de passe, aucune
+des 78 images (historique compris) ne porte de position GPS. Petits points laissés tels quels : pas de taille maximale pour un `.json`
+importé, polices chez Google, pas de `package-lock.json` pour le banc, pas de règle CSP.
+
+Seul point corrigé, choisi par l'utilisateur : « Restaurer » range le premier tireur d'une sauvegarde au nom du propriétaire du
+téléphone. Avec la sauvegarde d'un camarade, ses armes et ses séances entraient à son nom. Une question le dit maintenant avant
+tout changement (nom différent, casse et espaces ignorés) ; « Annuler » ne change rien. La relecture du changement a trouvé deux
+contournements, corrigés avant la livraison : une entrée vide placée devant le vrai tireur sautait la question, et un nom avec des
+sauts de ligne pouvait réécrire le texte de la question pour faire toucher « OK ». Le contrôle par un autre fil a demandé de ne pas
+questionner sa propre sauvegarde sur un téléphone neuf (tireur « Moi ») : pas de question si le téléphone s'appelle « Moi » sans
+aucune séance, ni si la sauvegarde contient une de ses séances déjà présentes (seconde restauration). Une sauvegarde de camarade
+restaurée sur un téléphone neuf passe donc sans question.
+
+Demande de l'utilisateur le même jour : la durée du second avis s'affiche avec son résultat, « Second avis (1,2 s) : … », sans le
+téléchargement ni la préparation du moteur et du modèle (la première version du contrôle comptait encore les 14 Mo du moteur). Détection et score inchangés : banc identique à la v59.
+
 ## Pistes d'évolution
 
 L'utilisateur a dit avoir des idées d'évolution sans les avoir encore détaillées : demande-les lui avant de

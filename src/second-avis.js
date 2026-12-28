@@ -86,4 +86,4 @@ async function detecterYolox(img, suivi){
   return dets;
 }
 
-export { coeursAvis, detecterYolox };
+export { chargerModele, coeursAvis, detecterYolox };

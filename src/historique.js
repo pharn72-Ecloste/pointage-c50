@@ -148,7 +148,7 @@ async function initStore(){
   }
   await reprendBrouillon();
 }
-const LIGNE_LOCALE = "Données enregistrées sur cet appareil · v59";
+const LIGNE_LOCALE = "Données enregistrées sur cet appareil · v60";
 /** Numéro de version affiché sous le titre (v48 : écrit aussi dans un fichier partagé). */
 const versionAppli = () => (LIGNE_LOCALE.match(/v\d+/) || [""])[0];
 // v36 : écrit l'historique ; si le navigateur refuse (stockage plein, désactivé, nettoyé), le dit au lieu de répondre « enregistré ».
@@ -835,8 +835,27 @@ $("fRestore").onchange = async () => {
   const r = o && typeof o === "object" ? /** @type {Record<string, unknown>} */ (o) : {};
   // les tireurs et armes d'une sauvegarde (v42 : vérifiés par tireursLus ; un clic écrit en texte, « 0,1 », est repris)
   const lusT = Array.isArray(r.tireurs) ? r.tireurs : [];
+  // v60 (audit de sécurité du 28/12) : le premier tireur d'une sauvegarde est pris pour le propriétaire du téléphone. Restaurer
+  // la sauvegarde d'un camarade rangeait ses armes et ses séances à ton nom : on demande avant, « Annuler » ne change rien.
+  // Le propriétaire d'une sauvegarde est son premier tireur lisible (une entrée vide ou sans nom devant ne doit pas cacher la question).
+  // Son nom, écrit par un tiers, est montré sans saut de ligne ni caractère de contrôle et coupé à 40 caractères : il ne peut pas
+  // réécrire le texte de la question.
+  const rangProprio = lusT.findIndex(x => tireursLus([x]).length > 0), premier = tireursLus(lusT.slice(rangProprio, rangProprio + 1))[0];
+  const nomVu = premier ? premier.nom.replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029«»"]/g, " ").replace(/\s+/g, " ").trim().slice(0, 40) : "";
+  // Pas de question quand c'est sûrement ta propre sauvegarde : téléphone neuf (tireur « Moi » par défaut, aucune séance), ou
+  // sauvegarde qui contient l'une de tes séances déjà sur le téléphone (même identifiant, sans champ tireur des deux côtés :
+  // une seconde restauration sur un téléphone resté « Moi »). Un camarade n'a jamais tes identifiants.
+  const tesIds = new Set(store.sessions.filter(x => !x.tireur).map(x => String(x.id)));
+  const laTienne = (ownerName() === "Moi" && !store.sessions.length)
+    || list.some(x => !!x && typeof x === "object" && !(/** @type {Record<string, unknown>} */ (x)).tireur && tesIds.has(String((/** @type {Record<string, unknown>} */ (x)).id)));
+  if (premier && !laTienne && premier.nom.trim().toLowerCase() !== ownerName().trim().toLowerCase()
+    && !confirm(`Cette sauvegarde est celle d'un autre tireur : « ${nomVu} ». Le tireur de ce téléphone est « ${ownerName()} ». `
+      + `« Restaurer » rangerait ses séances et ses armes à ton nom.\n\nSi c'est celle d'un autre tireur, touche « Annuler » puis « Importer un tireur ». `
+      + `Si c'est la tienne (nom changé, nouveau téléphone), touche « OK ».`)){
+    msg.className = "msg"; msg.textContent = `Rien n'a été restauré. Pour les séances de ${nomVu}, utilise « Importer un tireur ».`; return;
+  }
   lusT.forEach((t0, rang) => { const t = tireursLus([t0])[0]; if (!t) return;
-    const cur = tireurs.find(x => x.nom === t.nom) || (rang === 0 ? tireurs[0] : null);   // son propriétaire = le tien
+    const cur = tireurs.find(x => x.nom === t.nom) || (rang === rangProprio ? tireurs[0] : null);   // son propriétaire = le tien
     if (cur){ for (const a of t.armes){ const b = cur.armes.find(b => b.arme === a.arme && b.cal === a.cal);
       if (!b){ cur.armes.push(a); continue; }
       // v57 : un téléphone neuf a déjà le X-Five dans sa liste par défaut, sans date ni clic : on reprend ceux de la sauvegarde

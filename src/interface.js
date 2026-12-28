@@ -9,7 +9,7 @@ import { armeCourante, armeLabel, curTireur, markPreset, nouvelleSeance, saveSet
 import { esc } from "./donnees.js";
 import { lvCrop, lvFindOculaire } from "./longue-vue.js";
 import { secondAvis } from "./avis.js";
-import { detecterYolox } from "./second-avis.js";
+import { chargerModele, detecterYolox } from "./second-avis.js";
 
 // ---------- exemple synthétique ----------
 /**
@@ -913,10 +913,16 @@ $("bAvis").onclick = async () => {
   avisEnCours = true; b.disabled = true; fermeAvis();
   const analyse = "<b>Second avis :</b> relecture de la photo, quelques secondes…";
   h.innerHTML = analyse;
-  try {
-    const dets = await detecterYolox(img, part => { h.innerHTML = part < 1
+  // v60 : durée affichée avec le résultat. Le chrono part une fois le moteur et le modèle prêts : la première fois, leur
+  // téléchargement (environ 49 Mo) et leur préparation, une fois par ouverture de la page, ne sont pas comptés.
+  /** @param {number} part */
+  const suivi = part => { h.innerHTML = part < 1
       ? `<b>Second avis :</b> téléchargement du modèle, ${Math.round(100*part)} %. Environ 49 Mo, une seule fois : il reste ensuite sur le téléphone, même au stand sans réseau.`
-      : analyse; });
+      : analyse; };
+  try {
+    await chargerModele(suivi);
+    const t0 = performance.now();
+    const dets = await detecterYolox(img, suivi);
     const calN = getCal();
     if (state.img !== img || !calN) return;   // photo changée ou calage perdu pendant le calcul : ce second avis ne vaut plus
     const trous = state.holes.map(t => imgToMm(calN, t.x, t.y));
@@ -933,8 +939,9 @@ $("bAvis").onclick = async () => {
     const n = r.oublis.length + r.doutes.length + r.recentrer.length;
     /** @param {number} k @param {string} s @param {string} p */
     const pl = (k, s, p) => `${k} ${k > 1 ? p : s}`;
-    h.innerHTML = !n ? "<b>Second avis :</b> d'accord avec l'appli sur tous les trous."
-      : `<b>Second avis :</b> ${[r.oublis.length ? pl(r.oublis.length, "trou peut-être oublié", "trous peut-être oubliés") : "", r.doutes.length ? pl(r.doutes.length, "trou douteux", "trous douteux") : "",
+    const duree = `<b>Second avis</b> (${((performance.now() - t0)/1000).toFixed(1).replace(".", ",")} s) :`;
+    h.innerHTML = !n ? `${duree} d'accord avec l'appli sur tous les trous.`
+      : `${duree} ${[r.oublis.length ? pl(r.oublis.length, "trou peut-être oublié", "trous peut-être oubliés") : "", r.doutes.length ? pl(r.doutes.length, "trou douteux", "trous douteux") : "",
         r.recentrer.length ? pl(r.recentrer.length, "trou à recentrer", "trous à recentrer") : ""].filter(Boolean).join(", ")}. Touche un cercle en pointillé pour répondre oui ou non (liste dans « À vérifier »). Rien ne change sans ta réponse.`;
     refresh();
   } catch (e) {
