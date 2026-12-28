@@ -948,6 +948,9 @@ restaurée sur un téléphone neuf passe donc sans question.
 Demande de l'utilisateur le même jour : la durée du second avis s'affiche avec son résultat, « Second avis (1,2 s) : … », sans le
 téléchargement ni la préparation du moteur et du modèle (la première version du contrôle comptait encore les 14 Mo du moteur). Détection et score inchangés : banc identique à la v59.
 
+v61 (demande de l'utilisateur du 28/12) : la mention devient « © 2026 Pascal HARDY, tous droits réservés » (`LICENSE`,
+`README.md`, bas de l'onglet Historique). Texte seul : détection et score inchangés.
+
 ## Pistes d'évolution
 
 L'utilisateur a dit avoir des idées d'évolution sans les avoir encore détaillées : demande-les lui avant de

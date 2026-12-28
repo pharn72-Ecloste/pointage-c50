@@ -12,5 +12,5 @@ sur l'appareil.
 
 ## Droits
 
-© 2026 Pascal, tous droits réservés. Le dépôt est public pour être consulté ; il ne donne aucun droit de
+© 2026 Pascal HARDY, tous droits réservés. Le dépôt est public pour être consulté ; il ne donne aucun droit de
 reproduire, distribuer ou adapter le code. Voir [LICENSE](LICENSE).
