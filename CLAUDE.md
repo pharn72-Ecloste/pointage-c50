@@ -301,8 +301,10 @@ réécrire la référence pour faire passer un test, c'est perdre le garde-fou.
   Une sauvegarde faite par l'appli passe sans changement (15 séances du 15/11 vérifiées). Tout ce qui s'affiche passe par `esc`.
   v60 (audit de sécurité du 28/12) : « Restaurer » prend le premier tireur d'une sauvegarde pour le propriétaire du téléphone. Si son
   nom (casse et espaces ignorés) n'est pas celui du propriétaire, une question le dit avant tout changement : « Annuler » ne touche à
-  rien et renvoie vers « Importer un tireur », « OK » restaure comme avant (sa propre sauvegarde sur un téléphone neuf, « Moi »).
-  Une sauvegarde sans tireurs (avant la v15) n'est pas questionnée. Le propriétaire de la sauvegarde est son premier tireur lisible
+  rien et renvoie vers « Importer un tireur », « OK » restaure comme avant. Pas de question quand c'est sûrement la sienne : téléphone
+  neuf (tireur « Moi » par défaut, aucune séance), ou sauvegarde contenant l'une de ses séances déjà présentes (même identifiant, sans
+  champ `tireur`), pour une seconde restauration sur un téléphone resté « Moi ». La sauvegarde d'un camarade restaurée sur un téléphone
+  neuf n'est donc pas questionnée. Une sauvegarde sans tireurs (avant la v15) ne l'est pas non plus. Le propriétaire de la sauvegarde est son premier tireur lisible
   (une entrée vide devant ne cache pas la question) ; son nom est montré sans saut de ligne ni guillemets, coupé à 40 caractères,
   pour qu'il ne puisse pas réécrire la question. Vérifié dans Chromium, pas sur Samsung Internet.
 - Pendant l'analyse d'un lot (v37), l'onglet Analyse et « Caler la cible » sont verrouillés : seul le cadre du lot reste actif.
@@ -399,8 +401,8 @@ réécrire la référence pour faire passer un test, c'est perdre le garde-fou.
   qu'avec un cœur, polices de Google chargées, isolée hors ligne). Non vérifié sur Samsung Internet : s'il ignore ces en-têtes,
   un seul cœur comme avant. Le modèle a vu les séances d'entraînement : ses chiffres sur ces photos-là sont optimistes. Jamais essayé au stand ni dans
   l'appli sur le S21 : à confirmer par l'utilisateur.
-  v60 : la durée s'affiche avec le résultat (« Second avis (1,2 s) : … »), du toucher à la réponse, sans le téléchargement du
-  modèle ; la préparation du moteur, une fois par ouverture de la page, reste comptée dans le premier second avis.
+  v60 : la durée s'affiche avec le résultat (« Second avis (1,2 s) : … ») : le chrono part une fois le moteur et le modèle prêts, sans
+  leur téléchargement ni leur préparation (une fois par ouverture de la page).
   v54 (deux restes du contrôle de la v53) : un coup à la fois en pointillé et douteux ou à recentrer n'a plus qu'une ligne, dans
   « Second avis », et une seule réponse : garder le coup, le déplacer ou le laisser où il est confirme aussi sa position (13/12 :
   coups 5, 8, 10 et 11) ; ✓ sur un tel coup répond aussi au second avis. En revue de lot, les trous peut-être oubliés sont gardés

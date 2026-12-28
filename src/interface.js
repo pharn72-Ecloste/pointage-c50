@@ -9,7 +9,7 @@ import { armeCourante, armeLabel, curTireur, markPreset, nouvelleSeance, saveSet
 import { esc } from "./donnees.js";
 import { lvCrop, lvFindOculaire } from "./longue-vue.js";
 import { secondAvis } from "./avis.js";
-import { detecterYolox } from "./second-avis.js";
+import { chargerModele, detecterYolox } from "./second-avis.js";
 
 // ---------- exemple synthétique ----------
 /**
@@ -913,13 +913,16 @@ $("bAvis").onclick = async () => {
   avisEnCours = true; b.disabled = true; fermeAvis();
   const analyse = "<b>Second avis :</b> relecture de la photo, quelques secondes…";
   h.innerHTML = analyse;
-  // v60 : durée affichée avec le résultat, du toucher à la réponse, sans le téléchargement du modèle (la 1re fois, le chrono
-  // repart à la fin du téléchargement ; la préparation du moteur, une fois par ouverture de page, reste comptée)
-  let t0 = performance.now();
-  try {
-    const dets = await detecterYolox(img, part => { if (part >= 1) t0 = performance.now(); h.innerHTML = part < 1
+  // v60 : durée affichée avec le résultat. Le chrono part une fois le moteur et le modèle prêts : la première fois, leur
+  // téléchargement (environ 49 Mo) et leur préparation, une fois par ouverture de la page, ne sont pas comptés.
+  /** @param {number} part */
+  const suivi = part => { h.innerHTML = part < 1
       ? `<b>Second avis :</b> téléchargement du modèle, ${Math.round(100*part)} %. Environ 49 Mo, une seule fois : il reste ensuite sur le téléphone, même au stand sans réseau.`
-      : analyse; });
+      : analyse; };
+  try {
+    await chargerModele(suivi);
+    const t0 = performance.now();
+    const dets = await detecterYolox(img, suivi);
     const calN = getCal();
     if (state.img !== img || !calN) return;   // photo changée ou calage perdu pendant le calcul : ce second avis ne vaut plus
     const trous = state.holes.map(t => imgToMm(calN, t.x, t.y));

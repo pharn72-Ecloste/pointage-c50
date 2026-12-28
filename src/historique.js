@@ -842,7 +842,13 @@ $("fRestore").onchange = async () => {
   // réécrire le texte de la question.
   const rangProprio = lusT.findIndex(x => tireursLus([x]).length > 0), premier = tireursLus(lusT.slice(rangProprio, rangProprio + 1))[0];
   const nomVu = premier ? premier.nom.replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029«»"]/g, " ").replace(/\s+/g, " ").trim().slice(0, 40) : "";
-  if (premier && premier.nom.trim().toLowerCase() !== ownerName().trim().toLowerCase()
+  // Pas de question quand c'est sûrement ta propre sauvegarde : téléphone neuf (tireur « Moi » par défaut, aucune séance), ou
+  // sauvegarde qui contient l'une de tes séances déjà sur le téléphone (même identifiant, sans champ tireur des deux côtés :
+  // une seconde restauration sur un téléphone resté « Moi »). Un camarade n'a jamais tes identifiants.
+  const tesIds = new Set(store.sessions.filter(x => !x.tireur).map(x => String(x.id)));
+  const laTienne = (ownerName() === "Moi" && !store.sessions.length)
+    || list.some(x => !!x && typeof x === "object" && !(/** @type {Record<string, unknown>} */ (x)).tireur && tesIds.has(String((/** @type {Record<string, unknown>} */ (x)).id)));
+  if (premier && !laTienne && premier.nom.trim().toLowerCase() !== ownerName().trim().toLowerCase()
     && !confirm(`Cette sauvegarde est celle d'un autre tireur : « ${nomVu} ». Le tireur de ce téléphone est « ${ownerName()} ». `
       + `« Restaurer » rangerait ses séances et ses armes à ton nom.\n\nSi c'est celle d'un autre tireur, touche « Annuler » puis « Importer un tireur ». `
       + `Si c'est la tienne (nom changé, nouveau téléphone), touche « OK ».`)){

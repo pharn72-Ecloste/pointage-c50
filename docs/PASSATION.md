@@ -940,10 +940,13 @@ Seul point corrigé, choisi par l'utilisateur : « Restaurer » range le premier
 téléphone. Avec la sauvegarde d'un camarade, ses armes et ses séances entraient à son nom. Une question le dit maintenant avant
 tout changement (nom différent, casse et espaces ignorés) ; « Annuler » ne change rien. La relecture du changement a trouvé deux
 contournements, corrigés avant la livraison : une entrée vide placée devant le vrai tireur sautait la question, et un nom avec des
-sauts de ligne pouvait réécrire le texte de la question pour faire toucher « OK ».
+sauts de ligne pouvait réécrire le texte de la question pour faire toucher « OK ». Le contrôle par un autre fil a demandé de ne pas
+questionner sa propre sauvegarde sur un téléphone neuf (tireur « Moi ») : pas de question si le téléphone s'appelle « Moi » sans
+aucune séance, ni si la sauvegarde contient une de ses séances déjà présentes (seconde restauration). Une sauvegarde de camarade
+restaurée sur un téléphone neuf passe donc sans question.
 
 Demande de l'utilisateur le même jour : la durée du second avis s'affiche avec son résultat, « Second avis (1,2 s) : … », sans le
-téléchargement du modèle. Détection et score inchangés : banc identique à la v59.
+téléchargement ni la préparation du moteur et du modèle (la première version du contrôle comptait encore les 14 Mo du moteur). Détection et score inchangés : banc identique à la v59.
 
 ## Pistes d'évolution
 

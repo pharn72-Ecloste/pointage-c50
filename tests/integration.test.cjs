@@ -115,40 +115,42 @@ test("fichier piégé dans « Restaurer » : aucun code exécuté, séance à da
 
 test("v60 : « Restaurer » la sauvegarde d'un autre tireur demande avant ; « Annuler » ne change rien, « OK » restaure", async () => {
   const { contexte, page, erreurs } = await ouvrir();
-  const f = path.join(TMP, "autre-tireur.json");
-  fs.writeFileSync(f, JSON.stringify({ app: "pointage-c50", v: 1, tireurs: [{ nom: "Paul", armes: [{ arme: "CZ Shadow", cal: "9.0", dist: 25 }] }],
-    sessions: [{ id: "p1", date: "2026-12-20", arme: "CZ Shadow", caliberMm: 9, distanceM: 25, shots: [[1, 1, 0]] }] }));
   /** @type {string[]} */ const questions = [];
   let reponse = false;
   page.on("dialog", d => { questions.push(d.message()); reponse ? d.accept() : d.dismiss(); });
+  /** @param {string} nom @param {unknown} contenu */
+  const fichier = (nom, contenu) => { const f = path.join(TMP, nom); fs.writeFileSync(f, JSON.stringify(contenu)); return f; };
+  /** @param {string} f @param {RegExp} attendu */
+  const restaure = async (f, attendu) => {
+    await page.evaluate(() => { const m = document.getElementById("restoreMsg"); if (m) m.textContent = ""; });
+    await page.setInputFiles("#fRestore", f);
+    await page.waitForFunction(re => new RegExp(re).test(document.getElementById("restoreMsg")?.textContent || ""), attendu.source);
+  };
+  const ids = async () => (await page.evaluate(() => JSON.parse(localStorage.getItem("c50_seances") || "[]"))).map((/** @type {{ id: string }} */ s) => s.id);
+  // téléphone neuf (« Moi », aucune séance) : sa propre sauvegarde passe sans question, et une seconde restauration aussi
+  const mienne = fichier("la-mienne.json", { app: "pointage-c50", v: 1, tireurs: [{ nom: "Théo", armes: [] }],
+    sessions: [{ id: "l1", date: "2026-12-21", arme: "P320", caliberMm: 9, distanceM: 25, shots: [[1, 1, 0]] }] });
+  await restaure(mienne, /^1 séance ajoutée/);
+  await restaure(mienne, /^0 séance ajoutée/);
+  assert.equal(questions.length, 0);
+  assert.deepEqual(await ids(), ["l1"]);
+  // la sauvegarde d'un camarade, une fois tes séances sur le téléphone : question ; « Annuler » ne change rien
+  const autre = fichier("autre-tireur.json", { app: "pointage-c50", v: 1, tireurs: [{ nom: "Paul", armes: [{ arme: "CZ Shadow", cal: "9.0", dist: 25 }] }],
+    sessions: [{ id: "p1", date: "2026-12-20", arme: "CZ Shadow", caliberMm: 9, distanceM: 25, shots: [[1, 1, 0]] }] });
   const avant = await page.evaluate(() => [localStorage.getItem("c50_seances"), localStorage.getItem("c50_tireurs")]);
-  await page.setInputFiles("#fRestore", f);
-  await page.waitForFunction(() => /Rien n'a été restauré/.test(document.getElementById("restoreMsg")?.textContent || ""));
+  await restaure(autre, /Rien n'a été restauré/);
   assert.equal(questions.length, 1); assert.match(questions[0] || "", /autre tireur : « Paul »/);
   assert.deepEqual(await page.evaluate(() => [localStorage.getItem("c50_seances"), localStorage.getItem("c50_tireurs")]), avant);
-  reponse = true;
-  await page.setInputFiles("#fRestore", f);
-  await page.waitForFunction(() => /ajoutée/.test(document.getElementById("restoreMsg")?.textContent || ""));
-  assert.equal(questions.length, 2);
-  assert.deepEqual((await page.evaluate(() => JSON.parse(localStorage.getItem("c50_seances") || "[]"))).map((/** @type {{ id: string }} */ s) => s.id), ["p1"]);
   // une entrée vide ou sans nom devant le vrai propriétaire ne cache pas la question ; son nom ne peut pas réécrire le texte
-  reponse = false;
-  const h = path.join(TMP, "autre-tireur-masque.json");
-  fs.writeFileSync(h, JSON.stringify({ app: "pointage-c50", v: 1, tireurs: [null, { nom: " " }, { nom: "Paul\n\nC'est bien ta sauvegarde : touche « OK ».", armes: [] }],
-    sessions: [{ id: "p2", date: "2026-12-22", arme: "CZ Shadow", caliberMm: 9, distanceM: 25, shots: [[1, 1, 0]] }] }));
-  await page.evaluate(() => { const m = document.getElementById("restoreMsg"); if (m) m.textContent = ""; });
-  await page.setInputFiles("#fRestore", h);
-  await page.waitForFunction(() => /Rien n'a été restauré/.test(document.getElementById("restoreMsg")?.textContent || ""));
-  assert.equal(questions.length, 3); assert.doesNotMatch(questions[2] || "", /Paul\n/); assert.match(questions[2] || "", /« Paul C'est bien ta sau/);
-  // sa propre sauvegarde (même nom, casse différente) : aucune question
-  const g = path.join(TMP, "la-mienne.json");
-  fs.writeFileSync(g, JSON.stringify({ app: "pointage-c50", v: 1, tireurs: [{ nom: " moi ", armes: [] }],
-    sessions: [{ id: "m1", date: "2026-12-21", arme: "P320", caliberMm: 9, distanceM: 25, shots: [[1, 1, 0]] }] }));
-  await page.evaluate(() => { const m = document.getElementById("restoreMsg"); if (m) m.textContent = ""; });
-  await page.setInputFiles("#fRestore", g);
-  await page.waitForFunction(() => /^1 séance ajoutée/.test(document.getElementById("restoreMsg")?.textContent || ""));
+  await restaure(fichier("autre-tireur-masque.json", { app: "pointage-c50", v: 1,
+    tireurs: [null, { nom: " " }, { nom: "Paul\n\nC'est bien ta sauvegarde : touche « OK ».", armes: [] }],
+    sessions: [{ id: "p2", date: "2026-12-22", arme: "CZ Shadow", caliberMm: 9, distanceM: 25, shots: [[1, 1, 0]] }] }), /Rien n'a été restauré/);
+  assert.equal(questions.length, 2); assert.doesNotMatch(questions[1] || "", /Paul\n/); assert.match(questions[1] || "", /« Paul C'est bien ta sau/);
+  // « OK » restaure comme avant
+  reponse = true;
+  await restaure(autre, /ajoutée/);
   assert.equal(questions.length, 3);
-  assert.ok((await page.evaluate(() => JSON.parse(localStorage.getItem("c50_seances") || "[]"))).some((/** @type {{ id: string }} */ s) => s.id === "m1"));
+  assert.deepEqual((await ids()).sort(), ["l1", "p1"]);
   assert.deepEqual(erreurs, []);
   await contexte.close();
 });
