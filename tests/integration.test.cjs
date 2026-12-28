@@ -113,6 +113,46 @@ test("fichier piégé dans « Restaurer » : aucun code exécuté, séance à da
   await contexte.close();
 });
 
+test("v60 : « Restaurer » la sauvegarde d'un autre tireur demande avant ; « Annuler » ne change rien, « OK » restaure", async () => {
+  const { contexte, page, erreurs } = await ouvrir();
+  const f = path.join(TMP, "autre-tireur.json");
+  fs.writeFileSync(f, JSON.stringify({ app: "pointage-c50", v: 1, tireurs: [{ nom: "Paul", armes: [{ arme: "CZ Shadow", cal: "9.0", dist: 25 }] }],
+    sessions: [{ id: "p1", date: "2026-12-20", arme: "CZ Shadow", caliberMm: 9, distanceM: 25, shots: [[1, 1, 0]] }] }));
+  /** @type {string[]} */ const questions = [];
+  let reponse = false;
+  page.on("dialog", d => { questions.push(d.message()); reponse ? d.accept() : d.dismiss(); });
+  const avant = await page.evaluate(() => [localStorage.getItem("c50_seances"), localStorage.getItem("c50_tireurs")]);
+  await page.setInputFiles("#fRestore", f);
+  await page.waitForFunction(() => /Rien n'a été restauré/.test(document.getElementById("restoreMsg")?.textContent || ""));
+  assert.equal(questions.length, 1); assert.match(questions[0] || "", /autre tireur : « Paul »/);
+  assert.deepEqual(await page.evaluate(() => [localStorage.getItem("c50_seances"), localStorage.getItem("c50_tireurs")]), avant);
+  reponse = true;
+  await page.setInputFiles("#fRestore", f);
+  await page.waitForFunction(() => /ajoutée/.test(document.getElementById("restoreMsg")?.textContent || ""));
+  assert.equal(questions.length, 2);
+  assert.deepEqual((await page.evaluate(() => JSON.parse(localStorage.getItem("c50_seances") || "[]"))).map((/** @type {{ id: string }} */ s) => s.id), ["p1"]);
+  // une entrée vide ou sans nom devant le vrai propriétaire ne cache pas la question ; son nom ne peut pas réécrire le texte
+  reponse = false;
+  const h = path.join(TMP, "autre-tireur-masque.json");
+  fs.writeFileSync(h, JSON.stringify({ app: "pointage-c50", v: 1, tireurs: [null, { nom: " " }, { nom: "Paul\n\nC'est bien ta sauvegarde : touche « OK ».", armes: [] }],
+    sessions: [{ id: "p2", date: "2026-12-22", arme: "CZ Shadow", caliberMm: 9, distanceM: 25, shots: [[1, 1, 0]] }] }));
+  await page.evaluate(() => { const m = document.getElementById("restoreMsg"); if (m) m.textContent = ""; });
+  await page.setInputFiles("#fRestore", h);
+  await page.waitForFunction(() => /Rien n'a été restauré/.test(document.getElementById("restoreMsg")?.textContent || ""));
+  assert.equal(questions.length, 3); assert.doesNotMatch(questions[2] || "", /Paul\n/); assert.match(questions[2] || "", /« Paul C'est bien ta sau/);
+  // sa propre sauvegarde (même nom, casse différente) : aucune question
+  const g = path.join(TMP, "la-mienne.json");
+  fs.writeFileSync(g, JSON.stringify({ app: "pointage-c50", v: 1, tireurs: [{ nom: " moi ", armes: [] }],
+    sessions: [{ id: "m1", date: "2026-12-21", arme: "P320", caliberMm: 9, distanceM: 25, shots: [[1, 1, 0]] }] }));
+  await page.evaluate(() => { const m = document.getElementById("restoreMsg"); if (m) m.textContent = ""; });
+  await page.setInputFiles("#fRestore", g);
+  await page.waitForFunction(() => /^1 séance ajoutée/.test(document.getElementById("restoreMsg")?.textContent || ""));
+  assert.equal(questions.length, 3);
+  assert.ok((await page.evaluate(() => JSON.parse(localStorage.getItem("c50_seances") || "[]"))).some((/** @type {{ id: string }} */ s) => s.id === "m1"));
+  assert.deepEqual(erreurs, []);
+  await contexte.close();
+});
+
 test("restauration d'une sauvegarde : les séances sont gardées à l'identique (format du téléphone inchangé)", async () => {
   const { contexte, page, erreurs } = await ouvrir();
   const seances = [
@@ -830,6 +870,7 @@ test("v53 : second avis sur la photo du 13/12 (jamais vue du modèle) : proposit
   await photoBanc(page, "2026-12-13_photo1.jpg", "15");
   const avant = await page.evaluate(() => ({ n: /** @type {{ holes: unknown[] }} */ (window.__c50?.state).holes.length, total: document.getElementById("sTot")?.textContent || "" }));
   const r = await secondAvis(page);
+  assert.match(r.hint, /^Second avis \(\d+,\d s\) : /);   // v60 : durée affichée avec le résultat
   // mesure du 27/12 (maquette validée) : 3 trous peut-être oubliés, 4 douteux, 1 à recentrer
   assert.deepEqual([r.oublis, r.doutes, r.recentrer], [3, 4, 1], r.hint);
   assert.equal(r.trous, avant.n); assert.equal(r.total, avant.total);   // le score reste celui de l'appli

@@ -913,8 +913,11 @@ $("bAvis").onclick = async () => {
   avisEnCours = true; b.disabled = true; fermeAvis();
   const analyse = "<b>Second avis :</b> relecture de la photo, quelques secondes…";
   h.innerHTML = analyse;
+  // v60 : durée affichée avec le résultat, du toucher à la réponse, sans le téléchargement du modèle (la 1re fois, le chrono
+  // repart à la fin du téléchargement ; la préparation du moteur, une fois par ouverture de page, reste comptée)
+  let t0 = performance.now();
   try {
-    const dets = await detecterYolox(img, part => { h.innerHTML = part < 1
+    const dets = await detecterYolox(img, part => { if (part >= 1) t0 = performance.now(); h.innerHTML = part < 1
       ? `<b>Second avis :</b> téléchargement du modèle, ${Math.round(100*part)} %. Environ 49 Mo, une seule fois : il reste ensuite sur le téléphone, même au stand sans réseau.`
       : analyse; });
     const calN = getCal();
@@ -933,8 +936,9 @@ $("bAvis").onclick = async () => {
     const n = r.oublis.length + r.doutes.length + r.recentrer.length;
     /** @param {number} k @param {string} s @param {string} p */
     const pl = (k, s, p) => `${k} ${k > 1 ? p : s}`;
-    h.innerHTML = !n ? "<b>Second avis :</b> d'accord avec l'appli sur tous les trous."
-      : `<b>Second avis :</b> ${[r.oublis.length ? pl(r.oublis.length, "trou peut-être oublié", "trous peut-être oubliés") : "", r.doutes.length ? pl(r.doutes.length, "trou douteux", "trous douteux") : "",
+    const duree = `<b>Second avis</b> (${((performance.now() - t0)/1000).toFixed(1).replace(".", ",")} s) :`;
+    h.innerHTML = !n ? `${duree} d'accord avec l'appli sur tous les trous.`
+      : `${duree} ${[r.oublis.length ? pl(r.oublis.length, "trou peut-être oublié", "trous peut-être oubliés") : "", r.doutes.length ? pl(r.doutes.length, "trou douteux", "trous douteux") : "",
         r.recentrer.length ? pl(r.recentrer.length, "trou à recentrer", "trous à recentrer") : ""].filter(Boolean).join(", ")}. Touche un cercle en pointillé pour répondre oui ou non (liste dans « À vérifier »). Rien ne change sans ta réponse.`;
     refresh();
   } catch (e) {
