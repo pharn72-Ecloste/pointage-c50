@@ -974,6 +974,19 @@ que la cible ; publiées avec l'accord du tireur, transmis par l'utilisateur le 
   0,38 mm, l'écart de rayon à 0,035 mm). La vérité porte 9,07 mm, le rejeu se fait avec « 9 mm Luger » comme sur le téléphone.
 - Tableau « Fiabilité mesurée sur tes cibles » (`index.html`) inchangé, comme pour le 15/12.
 
+## v62 (30/12/2026) : calibre .38 Special
+
+Demandé par l'utilisateur après l'ajout au banc de la séance du 24/10 d'un camarade, tirée au .38 Special mais saisie
+« 9 mm Luger » faute de choix. Ajout d'une ligne « .38 Special · 9,1 mm » (valeur `9.07`, ogive .357 in) dans la liste des calibres,
+juste sous le 9 mm. Rien d'autre ne change : le 9 mm garde sa valeur `9.0`, les séances enregistrées gardent leur calibre,
+le format du stockage est inchangé. Un test unitaire vérifie que chaque calibre a une valeur et un nom uniques (le nom est gardé
+dans la séance et sert à retrouver l'arme lors d'un « Importer un tireur »).
+
+Mesures : banc identique à la v61 ligne pour ligne. Puis, sur accord de l'utilisateur (30/12), la séance du 24/10 est jouée
+au banc en .38 Special (`cal: "9.07"`, `tests/attendu-2026-10-24.json` réécrit) : mêmes 42 coups sur 45 et 3 en trop ; 381 points
+au lieu de 380 (vérité : 381). Série 6 : le trou collé à un ancien (−28,3 ; −19,7) est retrouvé à 1,1 mm, deux trous voisins du bas
+(−2,1 ; −72,3) et (1 ; −77,2) sont fondus en un, posé à 0,5 mm du premier. Les 39 autres coups bougent de 0,1 mm au plus.
+
 ## Pistes d'évolution
 
 L'utilisateur a dit avoir des idées d'évolution sans les avoir encore détaillées : demande-les lui avant de

@@ -88,3 +88,15 @@ test("v48 : outils/partage.cjs refuse un fichier piégé ou abîmé sans rien é
   assert.equal(r.status, 0, r.stderr);
   assert.deepEqual(lister(sortie).sort(), ["2026-12-24_serie1.jpg", "verite-2026-12-24.json"]);
 });
+
+test("liste des calibres : chaque valeur et chaque nom sont uniques (le nom est gardé dans la séance), .38 Special à 9,07 mm (v62)", () => {
+  const sel = lire("index.html").match(/<select id="fCal">([\s\S]*?)<\/select>/);
+  assert.ok(sel && sel[1], "liste fCal introuvable");
+  const opts = [...sel[1].matchAll(/<option value="([^"]+)"[^>]*>([^<]+)<\/option>/g)].map(m => ({v: m[1], nom: (m[2] ?? "").split(" · ")[0]}));
+  assert.equal(new Set(opts.map(o => o.v)).size, opts.length);
+  assert.equal(new Set(opts.map(o => o.nom)).size, opts.length);
+  const s38 = opts.find(o => o.nom === ".38 Special");
+  assert.ok(s38, ".38 Special absent");
+  assert.equal(parseFloat(s38.v), 9.07);
+  assert.ok(opts.some(o => o.v === "9.0"), "le 9 mm doit garder sa valeur, lue par les séances enregistrées");
+});
