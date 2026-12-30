@@ -951,6 +951,27 @@ téléchargement ni la préparation du moteur et du modèle (la première versio
 v61 (demande de l'utilisateur du 28/12) : la mention devient « © 2026 Pascal HARDY, tous droits réservés » (`LICENSE`,
 `README.md`, bas de l'onglet Historique). Texte seul : détection et score inchangés.
 
+## Banc : deuxième envoi d'un camarade (30/12/2026, sans changement de l'appli)
+
+Fichier « Partager cette séance » (v61) reçu d'un camarade de l'utilisateur, déballé par `outils/partage.cjs` : séance du 24/10,
+9 mm 158 gr à 25 m, une main debout, cible C50 à 10 noir sur un mur clair (trous bruns ou gris), 6 photos d'environ 2600 px de la
+même cible, 10 + 5 + 5 + 5 + 10 + 10 coups. Photos sans GPS ni nom (EXIF réduit à l'espace couleur et aux dimensions), ne montrant
+que la cible ; publiées avec l'accord du tireur, transmis par l'utilisateur le 30/12.
+
+- Le tireur a laissé « Coups » à 0 sur les photos 2 à 5 : le banc rejoue avec le nombre de coups de chaque série de sa vérité.
+  Avec ses réglages, la v61 donnait 362 points (pas de coup estimé, série 5 à 9 coups).
+- Positions corrigées par le tireur. Les 3 coups que la v61 manque ont été vérifiés photo à photo : vrais. Série 4 (−40,6 ; 0,5),
+  trou collé au « 9 » de gauche ; série 6 (−36,1 ; 6,4), sur ce même « 9 » et fondu dans deux anciens trous ; série 6
+  (−28,3 ; −19,7), collé à un ancien trou.
+- Rejeu v61 (Chromium de bureau) : calage sur les trois anneaux, 4,6 à 5,3 px/mm, rotations de 0,5 à 0,8°, aucun quart de tour ;
+  42 sur 45, 3 en trop, 380 points pour 381. Les 3 en trop sont des coups estimés (pointillé) posés sur d'anciens trous de la
+  série 3 et de la série 5. Comparés à la photo d'avant, ces trous gardent leur taille et leur forme ; seul un halo de fibres
+  claires apparaît autour, comme autour de tous les anciens trous (vérifié à l'œil, l'utilisateur les avait pris pour des
+  impacts). Hypothèse : ce halo augmente la surface « gagnée » d'une photo à l'autre et attire les coups estimés.
+- Second avis (rejeu hors banc) : retrouve le trou de la série 4 (confiance 0,92), ne voit pas les deux de la série 6, juge
+  douteux un des coups en trop, une fausse alerte en série 3 entre deux trous.
+- Tableau « Fiabilité mesurée sur tes cibles » (`index.html`) inchangé, comme pour le 15/12.
+
 ## Pistes d'évolution
 
 L'utilisateur a dit avoir des idées d'évolution sans les avoir encore détaillées : demande-les lui avant de
