@@ -982,10 +982,10 @@ juste sous le 9 mm. Rien d'autre ne change : le 9 mm garde sa valeur `9.0`, les 
 le format du stockage est inchangé. Un test unitaire vérifie que chaque calibre a une valeur et un nom uniques (le nom est gardé
 dans la séance et sert à retrouver l'arme lors d'un « Importer un tireur »).
 
-Mesures : banc identique à la v61 ligne pour ligne. Rejeu du 24/10 avec le calibre .38 (essai hors banc, référence non réécrite) :
-mêmes 42 coups sur 45 et 3 en trop ; 381 points au lieu de 380 (vérité : 381). Série 6 : le trou collé à un ancien est retrouvé,
-deux trous voisins du bas sont fondus en un. Passer cette séance du banc au calibre .38 demande de réécrire
-`tests/attendu-2026-10-24.json` : laissé à la décision de l'utilisateur.
+Mesures : banc identique à la v61 ligne pour ligne. Puis, sur accord de l'utilisateur (30/12), la séance du 24/10 est jouée
+au banc en .38 Special (`cal: "9.07"`, `tests/attendu-2026-10-24.json` réécrit) : mêmes 42 coups sur 45 et 3 en trop ; 381 points
+au lieu de 380 (vérité : 381). Série 6 : le trou collé à un ancien (−28,3 ; −19,7) est retrouvé à 1,1 mm, deux trous voisins du bas
+(−2,1 ; −72,3) et (1 ; −77,2) sont fondus en un, posé à 0,5 mm du premier. Les 39 autres coups bougent de 0,1 mm au plus.
 
 ## Pistes d'évolution
 
