@@ -54,8 +54,8 @@ puis propose la fusion.
 
 À chaque livraison :
 
-1. Incrémente le numéro de version affiché sous le titre : cherche `· v61` dans `src/historique.js`.
-2. Incrémente le nom du cache dans `sw.js` (`pointage-c50-v61`). Un test vérifie que les deux numéros sont égaux.
+1. Incrémente le numéro de version affiché sous le titre : cherche `· v62` dans `src/historique.js`.
+2. Incrémente le nom du cache dans `sw.js` (`pointage-c50-v62`). Un test vérifie que les deux numéros sont égaux.
 3. Dis à l'utilisateur quel numéro il doit lire sur son téléphone pour confirmer la mise à jour.
 
 Les séances sont stockées dans le `localStorage` du téléphone (`c50_seances`, `c50_settings`,
@@ -190,7 +190,7 @@ réécrire la référence pour faire passer un test, c'est perdre le garde-fou.
   est estimée. Sur le 02/10, le coup placé en série 3 tombe à 17 mm de la position notée par l'utilisateur
   (même zone, même score) : ne présente jamais une position estimée comme mesurée.
 - Validé sur des séances réelles : 9 mm à 10, 15 et 25 m, .300 BLK supersonique à 25 m, .45 ACP à 25 m (une seule photo de
-  5 coups espacés, 15/12), .38 Special à 25 m (24/10, joué en 9 mm) ; le modèle à 10 noir sur trois séances (01/11 à l'oculaire, 15/12 et 24/10 en photo directe). Rien n'a été testé au .300 Win Mag, en subsonique, ni au-delà de 25 m.
+  5 coups espacés, 15/12), .38 Special à 25 m (24/10, joué en 9 mm au banc ; choix « .38 Special » dans la liste depuis la v62) ; le modèle à 10 noir sur trois séances (01/11 à l'oculaire, 15/12 et 24/10 en photo directe). Rien n'a été testé au .300 Win Mag, en subsonique, ni au-delà de 25 m.
 - Chiffres blancs du visuel (v27) : un candidat centré sur l'emplacement d'un chiffre (3 mm), fait d'encre claire et
   neutre (≥ 20 %) et presque sans sombre (< 30 %) est écarté, et retiré de la mémoire « déjà troué ». En mode séries,
   s'il apparaît sur un chiffre jamais pris pour un trou avant et qu'il a la taille d'une balle (≥ 85 % de la section de
@@ -293,6 +293,12 @@ réécrire la référence pour faire passer un test, c'est perdre le garde-fou.
   plus et la réanalyse (retouches perdues). Dans le détail d'une séance de l'historique, « ↺ ¼ tour » et « ↻ ¼ tour » tournent ses
   coups autour du centre (format inchangé, points inchangés, point moyen et hausse changés). Une cible d'un autre modèle, sans chiffres
   blancs lisibles, n'est jamais tournée d'office. Jamais essayé sur le S21.
+- Calibre .38 Special (v62, demandé par l'utilisateur, calibre courant en concours) : valeur `9.07` dans la liste `fCal`
+  (ogive .357 in, valeur nominale ; Shooting Times donne la norme SAAMI à .358 in chemisée et .359 in plomb, soit 9,09 et 9,12 mm,
+  écart sans effet mesurable ici). Les séances enregistrées gardent leur calibre (`calibre`, `caliberMm`) : rien n'est relu ni recalculé.
+  Banc inchangé : aucune séance n'y est jouée en .38. Rejeu du 24/10 (tiré au .38) avec ce choix, hors banc : 42 sur 45 et 3 en trop
+  comme en 9 mm, 381 points (vérité 381) contre 380 ; en série 6, le trou collé à un ancien (−28,3 ; −19,7) est retrouvé, mais les deux
+  trous voisins du bas (−2,1 ; −72,3) et (1 ; −77,2) ne font plus qu'un. Calibre choisi par le tireur, jamais deviné sur la photo.
 - Service worker (v37) : seule une vraie page de l'appli (réponse correcte, HTML, adresse de l'appli) remplace la copie hors
   ligne ; au-delà de 3 s de réseau, la page vient du cache et la réponse tardive met le cache à jour. Avant, une erreur 503 ou 404
   de GitHub Pages, ou une autre page du site, remplaçait l'appli hors ligne. Vérifié sur un serveur local avec Chromium, pas sur
