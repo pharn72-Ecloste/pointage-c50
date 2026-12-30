@@ -954,7 +954,7 @@ v61 (demande de l'utilisateur du 28/12) : la mention devient « © 2026 Pascal H
 ## Banc : deuxième envoi d'un camarade (30/12/2026, sans changement de l'appli)
 
 Fichier « Partager cette séance » (v61) reçu d'un camarade de l'utilisateur, déballé par `outils/partage.cjs` : séance du 24/10,
-9 mm 158 gr à 25 m, une main debout, cible C50 à 10 noir sur un mur clair (trous bruns ou gris), 6 photos d'environ 2600 px de la
+**.38 Special** 158 gr TC à 25 m (le fichier dit « 9 mm Luger », le calibre choisi dans l'appli, qui n'a pas de .38 Special ; précisé par l'utilisateur le 30/12), une main debout, cible C50 à 10 noir sur un mur clair (trous bruns ou gris), 6 photos d'environ 2600 px de la
 même cible, 10 + 5 + 5 + 5 + 10 + 10 coups. Photos sans GPS ni nom (EXIF réduit à l'espace couleur et aux dimensions), ne montrant
 que la cible ; publiées avec l'accord du tireur, transmis par l'utilisateur le 30/12.
 
@@ -970,6 +970,8 @@ que la cible ; publiées avec l'accord du tireur, transmis par l'utilisateur le 
   impacts). Hypothèse : ce halo augmente la surface « gagnée » d'une photo à l'autre et attire les coups estimés.
 - Second avis (rejeu hors banc) : retrouve le trou de la série 4 (confiance 0,92), ne voit pas les deux de la série 6, juge
   douteux un des coups en trop, une fausse alerte en série 3 entre deux trous.
+- Calibre : ogive .357 = 9,07 mm contre 9,0 ; aucun des 45 coups ne change de points (le bord le plus proche d'un cordon est à
+  0,38 mm, l'écart de rayon à 0,035 mm). La vérité porte 9,07 mm, le rejeu se fait avec « 9 mm Luger » comme sur le téléphone.
 - Tableau « Fiabilité mesurée sur tes cibles » (`index.html`) inchangé, comme pour le 15/12.
 
 ## Pistes d'évolution

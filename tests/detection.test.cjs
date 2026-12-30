@@ -93,7 +93,7 @@ const SEANCES = [
   { nom: "15/12/2026, .45 ACP", ref: "attendu-2026-12-15.json", cal: "11.43", coups: [5],
     verite: "verite-2026-12-15.json", plancher: { trouves: 5, enTrop: 0 },
     photos: ["2026-12-15_photo1.jpg"] },
-  // 24/10/2026 : deuxième envoi d'un camarade (fichier « Partager cette séance », v61), 9 mm à 25 m, cible à 10 noir sur un mur
+  // 24/10/2026 : deuxième envoi d'un camarade (fichier « Partager cette séance », v61), .38 Special joué en « 9 mm Luger » à 25 m, cible à 10 noir sur un mur
   // clair, 6 photos de la même cible (10 + 5 + 5 + 5 + 10 + 10 coups). Pièges : trous collés au « 9 » de gauche et à d'anciens
   // trous (3 coups manqués en v61) ; halo de fibres claires autour des anciens trous, où la v61 pose 3 coups estimés en trop.
   { nom: "24/10/2026, camarade", ref: "attendu-2026-10-24.json", coups: [10, 5, 5, 5, 10, 10],

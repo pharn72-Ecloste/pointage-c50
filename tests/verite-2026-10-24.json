@@ -1,8 +1,8 @@
 {
  "seance": "24/10/2026",
- "source": "fichier « Partager cette séance » (v61) d'un camarade de Théo, 6 photos d'une même cible, positions après les corrections du tireur, contrôlées le 30/12/2026 sur les photos (les 3 coups que la v61 manque, comparés photo à photo : vrais). « Coups » laissé à 0 par le tireur sur les photos 2 à 5 : coups par photo tirés de ses séries. Cible à 10 noir, 9 mm. Photos publiées avec l'accord du tireur (donné à Théo le 30/12/2026).",
- "calibre": "9 mm Luger",
- "caliberMm": 9,
+ "source": "fichier « Partager cette séance » (v61) d'un camarade de Théo, 6 photos d'une même cible, positions après les corrections du tireur, contrôlées le 30/12/2026 sur les photos (les 3 coups que la v61 manque, comparés photo à photo : vrais). « Coups » laissé à 0 par le tireur sur les photos 2 à 5 : coups par photo tirés de ses séries. Cible à 10 noir. Tirée au .38 Special (précisé par Théo le 30/12/2026), le fichier disait 9 mm : aucun point ne change avec 9,07 mm. Photos publiées avec l'accord du tireur (donné à Théo le 30/12/2026).",
+ "calibre": ".38 Special (« 9 mm Luger » choisi dans l'appli, qui n'a pas ce calibre ; ogive .357 = 9,07 mm)",
+ "caliberMm": 9.07,
  "distanceM": 25,
  "mun": "5.1gr N340 158gr TC 38SP",
  "coupsParPhoto": [
