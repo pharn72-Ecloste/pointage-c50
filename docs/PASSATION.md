@@ -1004,6 +1004,29 @@ Second avis (même rejeu) : il ne retrouve pas le trou collé au « 9 ». Une se
 « douteux »). Quatre vrais coups marqués douteux, et trois « peut-être oubliés » posés sur d'anciens trous des séries précédentes,
 à plus de 3 mm de la position retenue pour eux (déchirures et trous allongés) : y répondre oui ajouterait un faux coup.
 
+## v63 (31/12/2026) : une photo à la fin
+
+Demande de l'utilisateur après l'essai d'Impact Pro AI : une seule photo en fin de tir, résultat rapide, sans photos intermédiaires.
+Mesure avant le code (v62, Chromium, dernière photo de 10 séances papier du banc passée seule, 210 coups ; positions ramenées dans le
+repère de la vérité par le calage de la séance jouée en séries, appariement à 3 mm ; réponses au second avis supposées justes). Cibles
+jamais vues du modèle YOLOX : 24/10, 20/11, 11/12, 13/12, 24/12, 30/12 X-Carry et X-Five (145 coups).
+
+| Photo seule, cibles jamais vues | Justes | En trop | Vrai total dans la fourchette |
+|---|---|---|---|
+| Avec « Coups », sans réponse | 124 | 9 | 7 sur 7 |
+| Avec « Coups », réponses justes (20 questions) | 133 | 2 | 7 sur 7 |
+| Sans « Coups », sans réponse | 120 | 16 | 0 sur 7 |
+| Sans « Coups », réponses justes (30 questions) | 134 | 6 | 1 sur 7 |
+| Par séries (banc) | 133 | 10 | |
+
+Sans le nombre de coups, 12 coups sur 145 ne sont vus ni par l'appli ni par le modèle, et le nombre sert aussi de garde-fou (20/11 et
+13/12 : 19 trous sans, 15 avec). Choix de l'utilisateur : garder « Coups », prérempli, et garder la saisie par séries. Cibles vues à
+l'entraînement (11/10, 15/12, 23/10 en validation) : avec « Coups » 54 justes et 6 en trop, puis 62 et 3 après réponses. Durée dans
+Chromium de bureau : détection 0,5 s par photo (0,9 au plus) ; second avis 4,5 s sur un cœur ; sur le S21, 2 à 2,8 s d'après
+l'utilisateur pour le second avis, détection non mesurée.
+
+Code : `src/photo-unique.js`, interrupteur en haut de l'onglet Analyse, clé `c50_mode`. Aucun calcul changé, banc identique à la v62.
+
 ## Pistes d'évolution
 
 L'utilisateur a dit avoir des idées d'évolution sans les avoir encore détaillées : demande-les lui avant de

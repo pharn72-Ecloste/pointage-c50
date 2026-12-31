@@ -950,4 +950,4 @@ $("bAvis").onclick = async () => {
   } finally { avisEnCours = false; b.disabled = !!(lot && !lot.running && lot.k !== lot.items.length - 1); }
 };
 
-export { currentShots, photosDeLaSeance, quartDe, surAvantPhoto, surRefresh, fit, lot, lotEnd, lotShow, makeSample, occupe, refresh, renderSeries, resize, setImage, stage, toScreen };
+export { avisEnAttente, avisPoint, avisQuestion, repondAvis, currentShots, photosDeLaSeance, quartDe, surAvantPhoto, surRefresh, fit, lot, lotEnd, lotShow, makeSample, occupe, refresh, renderSeries, resize, setImage, stage, toScreen };

@@ -1204,3 +1204,39 @@ test("v58 : cible photographiée couchée (27/12) : remise droite par les chiffr
   assert.deepEqual(erreurs, []);
   await contexte.close();
 });
+
+test("v63 : une photo à la fin : « Coups » repris, second avis lancé seul, questions une à une, mode par séries inchangé", async () => {
+  const { contexte, page, erreurs } = await ouvrir();
+  // par défaut, mode par séries : rien ne change pour qui ne choisit pas la photo unique
+  assert.equal(await page.isHidden("#puAvant"), true);
+  assert.equal(await page.isVisible("#bNext"), true);
+  await page.click('#puMode button[data-pu="unique"]');
+  await page.click("#puPlus"); await page.click("#puPlus");   // 0 → 2 puis réglé à 20 au clavier
+  await page.fill("#fShots", "20"); await page.locator("#fShots").dispatchEvent("change");
+  assert.deepEqual(JSON.parse(await page.evaluate(() => localStorage.getItem("c50_mode") || "null")), { mode: "unique", coups: 20 });
+  // nouvelle ouverture : le mode et le nombre de coups sont repris
+  await page.reload(); await appliPrete(page);
+  assert.equal(await page.textContent("#puNb"), "20");
+  assert.equal(await page.isHidden("#bNext"), true);
+  // X-Five du 30/12, série 4 seule (20 coups) : mesure du 31/12, 17 trous, 3 non trouvés, 1 trou peut-être oublié
+  await page.setInputFiles("#fileGal", path.join(RACINE, "tests/photos/2026-12-30_xfive_serie4.jpg"));
+  await page.waitForFunction(() => /^Second avis \(/.test(document.getElementById("hint")?.textContent || ""), null, { timeout: 120000 });
+  await page.waitForFunction(() => /question du second avis/.test(document.getElementById("puQtxt")?.textContent || ""));
+  assert.match(await page.textContent("#puEtat") || "", /^17 trous trouvés sur 20 coups\. 3 non trouvés/);
+  assert.equal(await page.textContent("#puTot"), "146 à 177points sur 200");
+  await page.click("#puRep");
+  assert.equal(await page.isVisible("#puDlg"), true);
+  assert.equal(await page.textContent("#puDlgT"), "Question 1 sur 1");
+  await page.click("#puOui");
+  assert.equal(await page.isHidden("#puDlg"), true);
+  assert.match(await page.textContent("#puEtat") || "", /^18 trous trouvés sur 20 coups\. 2 non trouvés/);
+  assert.equal(await page.textContent("#puTot"), "155 à 176points sur 200");
+  await page.click("#puSave");
+  await page.waitForFunction(() => /Séance enregistrée : 18 impacts/.test(document.getElementById("puMsg")?.textContent || ""));
+  // retour au mode par séries : boutons de série de nouveau là
+  await page.click('#puMode button[data-pu="series"]');
+  assert.equal(await page.isVisible("#bNext"), true);
+  assert.equal(await page.isHidden("#puRes"), true);
+  assert.deepEqual(erreurs, []);
+  await contexte.close();
+});
