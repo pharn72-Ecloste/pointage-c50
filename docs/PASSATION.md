@@ -987,6 +987,23 @@ au banc en .38 Special (`cal: "9.07"`, `tests/attendu-2026-10-24.json` réécrit
 au lieu de 380 (vérité : 381). Série 6 : le trou collé à un ancien (−28,3 ; −19,7) est retrouvé à 1,1 mm, deux trous voisins du bas
 (−2,1 ; −72,3) et (1 ; −77,2) sont fondus en un, posé à 0,5 mm du premier. Les 39 autres coups bougent de 0,1 mm au plus.
 
+## Séances du 30/12/2026 au banc (sans changement de l'appli)
+
+Une même soirée à 15 m, 9 mm, fond bleu : P320 X-Carry (photos de 19 h 14 à 19 h 20) puis P320 X-Five (19 h 24 à 19 h 31), chacun
+sur sa cible, 4 photos de 5 coups. Photos du S21 remises droites (elles portaient l'orientation « tournée de 90° »), réenregistrées
+sans métadonnées (JPEG 95). Vérité : séances `l1798656575721` et `l1798663109151` de la sauvegarde du 31/12, chaque position
+contrôlée sur la dernière photo (20 trous visibles sur chaque cible, un cercle sur chacun).
+
+Rejeu v62 dans Chromium : calage 50/75/100 sur les 8 photos. X-Carry 19 sur 20, 1 en trop : le coup de la série 4 posé dans la grande
+déchirure du haut du 10 est placé à 3,1 mm de la position notée (17,9 ; 25,3 contre 18,6 ; 22,3) ; l'utilisateur a fixé ce coup à 10,
+l'appli le compte 9 (180 points pour 181). Dans une déchirure, aucune des deux positions ne se vérifie sur la photo. X-Five 19 sur 20,
+1 en trop : le trou de la série 3 collé au « 9 » de gauche (−42,9 ; 2,3) est manqué (limite connue) et l'appli découpe à sa place un
+ancien trou à droite du 10 (27,6 ; 4,2, en pointillé) ; 175 points pour 174.
+
+Second avis (même rejeu) : il ne retrouve pas le trou collé au « 9 ». Une seule proposition utile (le trou découpé à tort du X-Five,
+« douteux »). Quatre vrais coups marqués douteux, et trois « peut-être oubliés » posés sur d'anciens trous des séries précédentes,
+à plus de 3 mm de la position retenue pour eux (déchirures et trous allongés) : y répondre oui ajouterait un faux coup.
+
 ## Pistes d'évolution
 
 L'utilisateur a dit avoir des idées d'évolution sans les avoir encore détaillées : demande-les lui avant de
