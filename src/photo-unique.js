@@ -40,12 +40,14 @@ let minuterie;
 /** @type {HTMLCanvasElement | null} photo enregistrée en dernier (« Nouvelle cible » prévient avant d'en remplacer une autre) */
 let enregistree = null;
 let confirmeNouvelle = false;
+/** Nombre repris d'une séance enregistrée : il compte les trous enregistrés, pas les coups tirés ; confirmé une fois avant la photo. */
+let aConfirmer = false;
 
 function appliqueMode(){
   document.body.classList.toggle("pu-unique", unique());
   for (const b of $("puMode").querySelectorAll("button")) b.setAttribute("aria-pressed", String(b.dataset.pu === reglage.mode));
   // nombre retenu repris seulement avant la photo : sur une photo déjà analysée, il fausserait les « non trouvés »
-  if (unique() && state.sample && !nbCoups()){ const n = coupsRepris(); if (n.coups){ $type("fShots", HTMLInputElement).value = String(n.coups); $("puNote").textContent = n.d; } }
+  if (unique() && state.sample && !nbCoups()){ const n = coupsRepris(); if (n.coups){ $type("fShots", HTMLInputElement).value = String(n.coups); $("puNote").textContent = n.d; aConfirmer = n.confirmer; } }
   maj();
 }
 $("puMode").addEventListener("click", e => {
@@ -64,16 +66,17 @@ $("puMode").addEventListener("click", e => {
 /**
  * Nombre proposé avant la photo : celui de la dernière cible en photo unique, sinon le total des coups de la dernière séance
  * enregistrée (en séries, toutes les séries de la cible ; les coups non localisés ne sont pas enregistrés, d'où « au moins »).
- * @returns {{coups: number, d: string}}
+ * @returns {{coups: number, d: string, confirmer: boolean}}
  */
 function coupsRepris(){
-  if (reglage.coups) return {coups: reglage.coups, d: "Repris de ta dernière cible. Sans ce nombre, l'appli ne peut pas dire combien de coups elle n'a pas vus."};
+  if (reglage.coups) return {coups: reglage.coups, d: "Repris de ta dernière cible. Sans ce nombre, l'appli ne peut pas dire combien de coups elle n'a pas vus.", confirmer: false};
   const {seances} = seancesLues(ls.lire("c50_seances"));
   const der = seances.filter(x => !x.tireur).sort((a, b) => (Number(a.createdAt) || 0) - (Number(b.createdAt) || 0) || String(a.date).localeCompare(String(b.date))).pop();
   const n = der ? Math.min(500, der.shots.length) : 0;
-  if (!der || !n) return {coups: 0, d: "Sans ce nombre, l'appli ne peut pas dire combien de coups elle n'a pas vus."};
+  if (!der || !n) return {coups: 0, d: "Sans ce nombre, l'appli ne peut pas dire combien de coups elle n'a pas vus.", confirmer: false};
   const ser = Math.max(1, Number(der.series) || 1);
-  return {coups: n, d: `Repris de ta dernière séance (${der.date}${ser > 1 ? `, ${ser} séries, total de la cible` : ""}) : vérifie-le avant la photo.`};
+  // contrôle du 31/12 : 20 coups annoncés et 17 trous trouvés donnent 17 ici ; non confirmé, la cible suivante dirait « 17 sur 17 »
+  return {coups: n, confirmer: true, d: `Repris de ta dernière séance (${der.date}${ser > 1 ? `, ${ser} séries` : ""}) : ${n} trous enregistrés ; si des coups n'avaient pas été trouvés, il y en avait plus. Touche le nombre pour le confirmer, ou règle-le avec − et +.`};
 }
 /** − / + : règle « Coups » de la cible ; après la photo, la détection se relance comme quand on tape le nombre (v51). @param {number} d */
 function pas(d){
@@ -82,18 +85,28 @@ function pas(d){
   const n = Math.max(0, Math.min(500, nbCoups() + d));
   f.value = n ? String(n) : "";
   if (n){ reglage.coups = n; garde(); }
+  aConfirmer = false;
   f.dispatchEvent(new Event("input", {bubbles: true}));
   f.dispatchEvent(new Event("change", {bubbles: true}));   // relance éventuelle du second avis : écouteur « change » ci-dessous
   maj();
 }
 $("puMoins").addEventListener("click", () => pas(-1));
 $("puPlus").addEventListener("click", () => pas(1));
+/** Toucher sur le nombre : le confirme tel quel. */
+function confirme(){
+  const n = nbCoups(); if (!aConfirmer || !n) return;
+  aConfirmer = false; reglage.coups = n; garde();
+  $("puNote").textContent = "Nombre confirmé. Sans ce nombre, l'appli ne peut pas dire combien de coups elle n'a pas vus.";
+  maj();
+}
+$("puNb").addEventListener("click", confirme);
+$("puNb").addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " "){ e.preventDefault(); confirme(); } });
 /** @type {unknown} trous tels qu'au dernier « Coups » (l'écouteur de src/interface.js, plus ancien, a déjà relancé la détection) */
 let trousVus = null;
 $("fShots").addEventListener("focus", () => { trousVus = state.holes; });
 $("fShots").addEventListener("input", () => { if (trousVus === null) trousVus = state.holes; });
 $("fShots").addEventListener("change", () => {
-  const n = nbCoups(); if (unique() && n){ reglage.coups = n; garde(); }
+  const n = nbCoups(); if (unique() && n){ reglage.coups = n; garde(); aConfirmer = false; }
   // détection relancée (trous remplacés), au clavier comme par − / + : le second avis juge les nouveaux trous. Trous gardés
   // (corrigés à la main) : les réponses déjà données restent.
   if (unique() && !state.sample && state.img && trousVus !== null && state.holes !== trousVus){ etatAvis = "aucun"; lanceAvis(true); }
@@ -104,6 +117,7 @@ for (const id of /** @type {const} */ (["fArme", "fCal", "fDist", "fTireur"])) $
 /** Photo (appareil ou galerie) : il faut le nombre de coups, et une cible pas encore enregistrée n'est remplacée qu'au 2e toucher. @param {Event} e */
 function avantPhotoUnique(e){
   if (!nbCoups()){ e.preventDefault(); $("puNote").textContent = "Indique d'abord le nombre de coups tirés sur la cible, avec − et +."; return; }
+  if (aConfirmer){ e.preventDefault(); $("puNb").focus(); return; }   // le message de coupsRepris dit déjà pourquoi
   if (!state.sample && state.holes.length && state.img !== enregistree && !confirmeNouvelle){
     e.preventDefault(); confirmeNouvelle = true;
     $type("puGo", HTMLLabelElement).textContent = "Cible pas enregistrée : touche encore pour en prendre une autre";
@@ -148,8 +162,9 @@ function maj(){
   const nS = nbCoups();
   $("puNb").textContent = nS ? String(nS) : "–";
   const go = $type("puGo", HTMLLabelElement);
-  go.classList.toggle("off", !nS);
-  if (!confirmeNouvelle) go.textContent = !nS ? "Indique d'abord le nombre de coups" : avant ? "📷 Photographier la cible" : "📷 Nouvelle cible";
+  go.classList.toggle("off", !nS || aConfirmer);
+  $("puNb").classList.toggle("aconf", aConfirmer && !!nS);
+  if (!confirmeNouvelle) go.textContent = !nS ? "Indique d'abord le nombre de coups" : aConfirmer ? "Confirme d'abord le nombre de coups" : avant ? "📷 Photographier la cible" : "📷 Nouvelle cible";
   const cal = $type("fCal", HTMLSelectElement), opt = cal.options[cal.selectedIndex];
   const arme = $type("fArme", HTMLInputElement).value.trim() || "Arme non indiquée", dist = distM();
   $("puArme").textContent = `${arme} · ${(opt?.text || "").split(" · ")[0]}${dist ? ` · ${dist} m` : ""}`;

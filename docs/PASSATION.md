@@ -1026,6 +1026,9 @@ Chromium de bureau : détection 0,5 s par photo (0,9 au plus) ; second avis 4,5 
 l'utilisateur pour le second avis, détection non mesurée.
 
 Code : `src/photo-unique.js`, interrupteur en haut de l'onglet Analyse, clé `c50_mode`. Aucun calcul changé, banc identique à la v62.
+Recontrôle du 31/12 : un « Coups » repris d'une séance enregistrée compte ses trous enregistrés (20 coups annoncés et 17 trouvés
+donnent 17, et la cible suivante aurait affiché « 17 sur 17 » sans fourchette). Ce nombre se confirme donc une fois avant la photo,
+par un toucher sur le nombre ou par − / + ; le nombre repris de la dernière cible en photo unique, lui, passe sans confirmation.
 
 ## Pistes d'évolution
 

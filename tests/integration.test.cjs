@@ -1255,6 +1255,28 @@ test("v63 : une photo à la fin : « Coups » repris, second avis lancé seul, q
   await page.reload(); await appliPrete(page);
   assert.equal(await page.textContent("#puNb"), "18");
   assert.match(await page.textContent("#puNote") || "", /^Repris de ta dernière séance \(\d{4}-\d{2}-\d{2}\)/);
+  // recontrôle du 31/12 : ce nombre compte les trous enregistrés ; il est confirmé une fois avant la photo
+  assert.match(await page.textContent("#puNote") || "", /18 trous enregistrés ; si des coups n'avaient pas été trouvés, il y en avait plus/);
+  assert.equal(await page.textContent("#puGo"), "Confirme d'abord le nombre de coups");
+  const [choix] = await Promise.all([page.waitForEvent("filechooser", { timeout: 1500 }).catch(() => null), page.click("#puGo")]);
+  assert.equal(choix, null, "la photo ne doit pas s'ouvrir avant la confirmation");
+  const [choixG] = await Promise.all([page.waitForEvent("filechooser", { timeout: 1500 }).catch(() => null), page.click("#puGal")]);
+  assert.equal(choixG, null);
+  await page.click("#puNb");
+  assert.equal(await page.textContent("#puGo"), "📷 Photographier la cible");
+  assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem("c50_mode") || "{}").coups), 18);
+  // nombre repris de la dernière cible en photo unique : pas de confirmation
+  await page.reload(); await appliPrete(page);
+  assert.equal(await page.textContent("#puNb"), "18");
+  assert.match(await page.textContent("#puNote") || "", /^Repris de ta dernière cible/);
+  assert.equal(await page.textContent("#puGo"), "📷 Photographier la cible");
+  // confirmation aussi par − / +
+  await page.evaluate(() => localStorage.setItem("c50_mode", JSON.stringify({ mode: "unique" })));
+  await page.reload(); await appliPrete(page);
+  assert.equal(await page.textContent("#puGo"), "Confirme d'abord le nombre de coups");
+  await page.click("#puPlus");
+  assert.equal(await page.textContent("#puNb"), "19");
+  assert.equal(await page.textContent("#puGo"), "📷 Photographier la cible");
   assert.deepEqual(erreurs, []);
   await contexte.close();
 });

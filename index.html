@@ -256,6 +256,7 @@ table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
 .pupas{display:flex;align-items:center;justify-content:space-between;margin-top:6px}
 .pupas button{width:60px;height:60px;border-radius:14px;border:1px solid var(--line-2);background:var(--surface-2);color:var(--ink);font-size:30px;font-weight:600;cursor:pointer}
 .pupas output{font:700 56px var(--display);line-height:1;min-width:90px;text-align:center}
+.pupas output.aconf{outline:2px dashed var(--accent);outline-offset:4px;border-radius:10px;cursor:pointer}
 .pugo{display:flex;align-items:center;justify-content:center;gap:10px;min-height:68px;border-radius:14px;background:var(--accent);color:var(--accent-ink);font-size:21px;font-weight:700;cursor:pointer;text-align:center;padding:6px 12px}
 .pugo.off{background:var(--surface-2);color:var(--ink-2);font-size:16px;font-weight:600}
 .pures{display:flex;flex-direction:column;gap:10px;padding:12px;border-bottom:1px solid var(--line)}
@@ -302,7 +303,7 @@ table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
         <div class="pucarte puarme"><span id="puArme"></span><button class="pulien" id="puArmeVoir">Changer</button></div>
         <div class="pucarte">
           <div class="pulab" id="puLab">Coups tirés sur la cible</div>
-          <div class="pupas"><button id="puMoins" aria-label="Un coup de moins">−</button><output id="puNb" aria-live="polite">–</output><button id="puPlus" aria-label="Un coup de plus">+</button></div>
+          <div class="pupas"><button id="puMoins" aria-label="Un coup de moins">−</button><output id="puNb" aria-live="polite" tabindex="0" role="button">–</output><button id="puPlus" aria-label="Un coup de plus">+</button></div>
           <p class="note" id="puNote">Sans ce nombre, l'appli ne peut pas dire combien de coups elle n'a pas vus.</p>
         </div>
         <label class="pugo" id="puGo" for="fileCam">📷 Photographier la cible</label>
