@@ -30,6 +30,7 @@
 //     (v34 : 9 sur 15, 5 en trop ; 15 sur 20, 3 en trop).
 // v50 : un trou relié à un arc de cordon n'est plus pris pour un élastique. Séance du 24/12/2026 ajoutée (1 photo, 10 coups),
 //     jouée aussi « sans lissage » : 10 sur 10, 0 en trop (la v48 : 9 sur 10 sans lissage, trou du cordon rejeté).
+// v62 : séances du 30/12/2026 ajoutées (X-Carry et X-Five, 15 m, 4 × 5 coups chacune) : 19 sur 20, 1 en trop pour chacune.
 // Rotation entre photos (v22) : chaque photo est comparée à l'angle de référence `rotRef` (°, par rapport à la photo 1,
 //   signe de l'appli), à 0,2° près. Référence mesurée hors de l'appli par corrélation angulaire de chacun des trois
 //   anneaux de chiffres (9, 8 et 7) entre la photo k et la photo 1 analysées seules ; les trois anneaux concordent à
@@ -105,6 +106,16 @@ const SEANCES = [
   { nom: "24/12/2026, sans lissage", ref: "attendu-2026-12-24-sans-lissage.json", coups: [10], sansLissage: true,
     verite: "verite-2026-12-24.json", plancher: { trouves: 10, enTrop: 0 },
     photos: ["2026-12-24_photo1.jpg"] },
+  // 30/12/2026 : 15 m, une même journée, deux pistolets, chacun sur sa cible, 4 photos de 5 coups, fond bleu. Vérité : sauvegarde
+  // de l'utilisateur du 31/12, positions contrôlées sur les photos. X-Carry : grande déchirure en haut à droite du 10, où le coup
+  // de la série 4 est placé 3,1 mm plus haut que la position de l'utilisateur (19 sur 20, 1 en trop en v62). X-Five : trou de la
+  // série 3 collé au « 9 » de gauche manqué, et un ancien trou à droite du 10 découpé à sa place (19 sur 20, 1 en trop en v62).
+  { nom: "30/12/2026, X-Carry", ref: "attendu-2026-12-30-xcarry.json", coups: [5, 5, 5, 5],
+    verite: "verite-2026-12-30-xcarry.json", plancher: { trouves: 19, enTrop: 1 },
+    photos: ["2026-12-30_xcarry_serie1.jpg", "2026-12-30_xcarry_serie2.jpg", "2026-12-30_xcarry_serie3.jpg", "2026-12-30_xcarry_serie4.jpg"] },
+  { nom: "30/12/2026, X-Five", ref: "attendu-2026-12-30-xfive.json", coups: [5, 5, 5, 5],
+    verite: "verite-2026-12-30-xfive.json", plancher: { trouves: 19, enTrop: 1 },
+    photos: ["2026-12-30_xfive_serie1.jpg", "2026-12-30_xfive_serie2.jpg", "2026-12-30_xfive_serie3.jpg", "2026-12-30_xfive_serie4.jpg"] },
 ];
 const TOL_VERITE_MM = 3.0;   // un coup est « retrouvé » s'il est à moins de 3 mm de la position de l'utilisateur, dans la même série
 // photo recadrée de 200 px en haut -> même échelle, centre décalé de 200 px vers le haut
