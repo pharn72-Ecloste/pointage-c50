@@ -60,6 +60,8 @@ function pas(d){
 }
 // La photo suivante arrive (barre, « + Photo série suivante », « Prendre une photo », « Importer ») : elle reçoit ce nombre.
 surAvantPhoto(() => { if (nbProchain == null) return; $type("fShots", HTMLInputElement).value = String(nbProchain); nbProchain = null; });
+/** v63 : passage à « Une photo à la fin » (barre cachée) : le nombre réglé pour la prochaine série est oublié. */
+const oublieProchain = () => { nbProchain = null; };
 $("stMoins").addEventListener("click", () => pas(-1));
 $("stPlus").addEventListener("click", () => pas(1));
 $("stGo").addEventListener("click", () => { imgAvantPhoto = state.img; });
@@ -140,4 +142,4 @@ majBarre();
 
 /** État de l'écran pour les tests. */
 const ecranVerrouille = () => !!verrouEcran;
-export { ecranVerrouille };
+export { ecranVerrouille, oublieProchain };

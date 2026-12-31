@@ -27,9 +27,9 @@ pas à pas, sans jargon, et propose toujours le chemin le plus simple.
 | Fichier | Rôle |
 |---|---|
 | `index.html` | HTML et CSS de l'application ; charge le JavaScript par `<script type="module" src="src/main.js">`. |
-| `src/*.js` | Depuis la v38, le JavaScript en modules natifs, sans compilation : `commun` (constantes, `$`, `state`, `ls`), `score` (points, statistiques), `calage`, `detection`, `series` (recalage entre photos, contrôle par la photo précédente), `interface` (dessin, saisie, import par lot), `donnees` (`esc`, `nettoieSeance`, testables sous Node), `historique` (tireurs, réglages, stockage, historique, export, import), `longue-vue`, `stand` (v44 : barre au pouce en bas de l'écran du téléphone, écran gardé allumé), `partage` (v48 : « Partager cette séance »), `rapport` (v52 : rapport PDF d'une page écrit à la main, sans bibliothèque, testable sous Node), `avis` (v53 : règles du second avis, testables sous Node), `second-avis` (v53 : modèle YOLOX chargé à la demande), `main` (démarrage, `window.__c50` pour les tests). Un module ne peut pas réaffecter la variable d'un autre : passer par une fonction (`setInk`, `setLvColLast`). |
-| `sw.js` | Service worker : cache pour le fonctionnement hors ligne. Depuis la v39, la page et ses modules forment une « coquille » mise à jour d'un seul bloc : à chaque ouverture en ligne, les 16 fichiers sont téléchargés (14 avant la v53, 13 avant la v52, 12 avant la v48, 11 avant la v44) ; s'ils arrivent tous en moins de 3 s, ils remplacent la coquille, sinon la page et tous ses modules viennent de la précédente. **Tout nouveau module doit être ajouté à `MODULES`** (vérifié par `tests/unit/regles.test.js` et par le test hors ligne). |
-| `modele/` | v53, second avis : `yolox-c50.onnx` (YOLOX-S, Apache 2.0, réentraîné sur les photos du banc et des camarades, entrée 1280 px, 34 Mo) et `ort/` (ONNX Runtime Web 1.31.1, MIT : `ort.wasm.min.js`, `ort-wasm-simd-threaded.mjs` et `.wasm`, 14 Mo). Rien n'est téléchargé avant le premier « Second avis » ; ensuite le service worker les garde dans le cache `pointage-c50-modele-1`, qui survit aux mises à jour (à renommer si le modèle change). Provenance et licences : `modele/LISEZMOI.md`. |
+| `src/*.js` | Depuis la v38, le JavaScript en modules natifs, sans compilation : `commun` (constantes, `$`, `state`, `ls`), `score` (points, statistiques), `calage`, `detection`, `series` (recalage entre photos, contrôle par la photo précédente), `interface` (dessin, saisie, import par lot), `donnees` (`esc`, `nettoieSeance`, testables sous Node), `historique` (tireurs, réglages, stockage, historique, export, import), `longue-vue`, `stand` (v44 : barre au pouce en bas de l'écran du téléphone, écran gardé allumé), `partage` (v48 : « Partager cette séance »), `rapport` (v52 : rapport PDF d'une page écrit à la main, sans bibliothèque, testable sous Node), `avis` (v53 : règles du second avis, testables sous Node), `second-avis` (v53 : modèle YOLOX chargé à la demande), `photo-unique` (v63 : « Une photo à la fin »), `main` (démarrage, `window.__c50` pour les tests). Un module ne peut pas réaffecter la variable d'un autre : passer par une fonction (`setInk`, `setLvColLast`). |
+| `sw.js` | Service worker : cache pour le fonctionnement hors ligne. Depuis la v39, la page et ses modules forment une « coquille » mise à jour d'un seul bloc : à chaque ouverture en ligne, les 17 fichiers sont téléchargés (16 avant la v63, 14 avant la v53, 13 avant la v52, 12 avant la v48, 11 avant la v44) ; s'ils arrivent tous en moins de 3 s, ils remplacent la coquille, sinon la page et tous ses modules viennent de la précédente. **Tout nouveau module doit être ajouté à `MODULES`** (vérifié par `tests/unit/regles.test.js` et par le test hors ligne). |
+| `modele/` | v53, second avis : `yolox-c50.onnx` (YOLOX-S, Apache 2.0, réentraîné sur les photos du banc et des camarades, entrée 1280 px, 34 Mo) et `ort/` (ONNX Runtime Web 1.31.1, MIT : `ort.wasm.min.js`, `ort-wasm-simd-threaded.mjs` et `.wasm`, 14 Mo). Rien n'est téléchargé avant le premier « Second avis » (depuis la v63, en mode « Une photo à la fin », la première photo analysée le lance seule, donc le téléchargement aussi) ; ensuite le service worker les garde dans le cache `pointage-c50-modele-1`, qui survit aux mises à jour (à renommer si le modèle change). Provenance et licences : `modele/LISEZMOI.md`. |
 | `manifest.webmanifest`, `icon-*.png`, `apple-touch-icon.png` | Installation comme appli (PWA). |
 | `outils/partage.cjs` | v48 : déballe un fichier « Partager cette séance » reçu d'un tireur en photos JPEG et en `verite-<date>.json`, à contrôler avant l'ajout au banc. |
 | `tests/detection.test.cjs` | Test de non-régression de la détection (`npm run banc`). Depuis la v38, l'appli est servie en http par `tests/serveur.cjs` : les modules ne se chargent pas en `file://`. |
@@ -54,8 +54,8 @@ puis propose la fusion.
 
 À chaque livraison :
 
-1. Incrémente le numéro de version affiché sous le titre : cherche `· v62` dans `src/historique.js`.
-2. Incrémente le nom du cache dans `sw.js` (`pointage-c50-v62`). Un test vérifie que les deux numéros sont égaux.
+1. Incrémente le numéro de version affiché sous le titre : cherche `· v63` dans `src/historique.js`.
+2. Incrémente le nom du cache dans `sw.js` (`pointage-c50-v63`). Un test vérifie que les deux numéros sont égaux.
 3. Dis à l'utilisateur quel numéro il doit lire sur son téléphone pour confirmer la mise à jour.
 
 Les séances sont stockées dans le `localStorage` du téléphone (`c50_seances`, `c50_settings`,
@@ -445,6 +445,17 @@ réécrire la référence pour faire passer un test, c'est perdre le garde-fou.
   la séance du ») : un réglage fait en fin de séance s'indique par la séance suivante, celle du jour ne compte pas. Même champ `hausse`
   qu'en v56 (date de la première séance comptée), sans changement de format. X-Carry : l'utilisateur a peut-être réglé quelques clics
   après le 23/10, sans certitude ; rien n'est noté d'office.
+
+- Une photo à la fin (v63, `src/photo-unique.js`, demandé par l'utilisateur le 31/12 après l'essai d'Impact Pro AI, maquette validée) :
+  en haut de l'onglet Analyse, « Une photo à la fin | Par séries » (clé `c50_mode` = `{mode, coups}`, ajoutée en v63 ; absente : par
+  séries, comme avant). En photo unique : « Coups tirés sur la cible » en − / +, repris de la dernière cible en photo unique, sinon du total des coups de la dernière séance enregistrée, à confirmer une fois (toucher sur le nombre, ou − / +) avant la photo, car il compte les trous enregistrés et non les coups tirés ; total et questions juste sous la photo ; boutons photo de la barre d'outils cachés ; une photo ; le second
+  avis se lance seul ; ses questions se posent une à une en plein écran, vue de 24 mm autour du trou ; « Enregistrer » est celui de la
+  carte « Enregistrer la séance » ; « Nouvelle cible » demande un second toucher si la cible affichée n'est pas enregistrée. Pas de passage en photo unique pendant une séance de plusieurs séries ou un lot ; le second avis n'est lancé d'office que dans l'onglet Analyse (pas pendant le direct Longue-Vue), une fois par photo et après une détection relancée, jamais après un « Coups » changé sur des trous corrigés à la main. Boutons de série, import par lot et barre Stand cachés ; détection, second avis et score inchangés.
+  Le nombre de coups reste demandé : mesuré le 31/12 sur la dernière photo de 10 séances papier du banc (v62), sur les 7 cibles jamais
+  vues du modèle (145 coups) : avec « Coups », 124 trous justes et 9 en trop, vrai total dans la fourchette 7 fois sur 7 ; après des
+  réponses justes, 133 et 2 pour 20 questions ; sans « Coups », vrai total dans la fourchette 1 fois sur 7 (12 coups vus ni par l'appli
+  ni par le modèle). Le mode par séries garde la saisie des coups par photo et « Coups pour toutes ». Vérifié dans Chromium à 360 px,
+  pas encore sur le S21 ; durée de la détection sur le téléphone non mesurée.
 
 ## À ne jamais faire
 

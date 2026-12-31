@@ -1204,3 +1204,79 @@ test("v58 : cible photographiée couchée (27/12) : remise droite par les chiffr
   assert.deepEqual(erreurs, []);
   await contexte.close();
 });
+
+test("v63 : une photo à la fin : « Coups » repris, second avis lancé seul, questions une à une, mode par séries inchangé", async () => {
+  const { contexte, page, erreurs } = await ouvrir();
+  // par défaut, mode par séries : rien ne change pour qui ne choisit pas la photo unique
+  assert.equal(await page.isHidden("#puAvant"), true);
+  assert.equal(await page.isVisible("#bNext"), true);
+  await page.click('#puMode button[data-pu="unique"]');
+  await page.click("#puPlus"); await page.click("#puPlus");   // 0 → 2 puis réglé à 20 au clavier
+  await page.fill("#fShots", "20"); await page.locator("#fShots").dispatchEvent("change");
+  assert.deepEqual(JSON.parse(await page.evaluate(() => localStorage.getItem("c50_mode") || "null")), { mode: "unique", coups: 20 });
+  // nouvelle ouverture : le mode et le nombre de coups sont repris
+  await page.reload(); await appliPrete(page);
+  assert.equal(await page.textContent("#puNb"), "20");
+  assert.equal(await page.isHidden("#bNext"), true);
+  // X-Five du 30/12, série 4 seule (20 coups) : mesure du 31/12, 17 trous, 3 non trouvés, 1 trou peut-être oublié
+  await page.setInputFiles("#fileGal", path.join(RACINE, "tests/photos/2026-12-30_xfive_serie4.jpg"));
+  await page.waitForFunction(() => /^Second avis \(/.test(document.getElementById("hint")?.textContent || ""), null, { timeout: 120000 });
+  await page.waitForFunction(() => /question du second avis/.test(document.getElementById("puQtxt")?.textContent || ""));
+  assert.match(await page.textContent("#puEtat") || "", /^17 trous trouvés sur 20 coups\. 3 non trouvés/);
+  assert.equal(await page.textContent("#puTot"), "146 à 177points sur 200");
+  // contrôle du 31/12 : les boutons photo de la barre d'outils ne contournent pas « Coups » ni « Nouvelle cible »
+  assert.equal(await page.isHidden('.stagecard label[for="fileCam"]'), true);
+  assert.equal(await page.isHidden('.stagecard label[for="fileGal"]'), true);
+  // contrôle du 31/12 : « Coups » tapé au clavier relance la détection (trous pas retouchés), puis le second avis
+  await page.fill("#fShots", "19"); await page.locator("#fShots").blur();
+  await page.waitForFunction(() => /question du second avis/.test(document.getElementById("puQtxt")?.textContent || ""), null, { timeout: 120000 });
+  await page.fill("#fShots", "20"); await page.locator("#fShots").blur();
+  await page.waitForFunction(() => /question du second avis/.test(document.getElementById("puQtxt")?.textContent || "") && /sur 20 coups/.test(document.getElementById("puEtat")?.textContent || ""), null, { timeout: 120000 });
+  assert.match(await page.textContent("#puEtat") || "", /^17 trous trouvés sur 20 coups\. 3 non trouvés/);
+  await page.click("#puRep");
+  assert.equal(await page.isVisible("#puDlg"), true);
+  assert.equal(await page.textContent("#puDlgT"), "Question 1 sur 1");
+  await page.click("#puOui");
+  assert.equal(await page.isHidden("#puDlg"), true);
+  assert.match(await page.textContent("#puEtat") || "", /^18 trous trouvés sur 20 coups\. 2 non trouvés/);
+  assert.equal(await page.textContent("#puTot"), "155 à 176points sur 200");
+  // « Coups » changé après une réponse : trous gardés (corrigés à la main), le second avis n'est pas relancé, la réponse reste
+  await page.click("#puPlus"); await page.click("#puMoins"); await page.waitForTimeout(800);
+  assert.equal(await page.textContent("#puQtxt"), "Le second avis n'a plus de question.");
+  assert.equal(await page.evaluate(() => /** @type {{ holes: unknown[] }} */ (window.__c50?.state).holes.length), 18);
+  await page.click("#puSave");
+  await page.waitForFunction(() => /Séance enregistrée : 18 impacts/.test(document.getElementById("puMsg")?.textContent || ""));
+  // retour au mode par séries : boutons de série de nouveau là
+  await page.click('#puMode button[data-pu="series"]');
+  assert.equal(await page.isVisible("#bNext"), true);
+  assert.equal(await page.isHidden("#puRes"), true);
+  // contrôle du 31/12 : sans nombre retenu en photo unique, « Coups » est repris de la dernière séance enregistrée
+  await page.evaluate(() => localStorage.setItem("c50_mode", JSON.stringify({ mode: "unique" })));
+  await page.reload(); await appliPrete(page);
+  assert.equal(await page.textContent("#puNb"), "18");
+  assert.match(await page.textContent("#puNote") || "", /^Repris de ta dernière séance \(\d{4}-\d{2}-\d{2}\)/);
+  // recontrôle du 31/12 : ce nombre compte les trous enregistrés ; il est confirmé une fois avant la photo
+  assert.match(await page.textContent("#puNote") || "", /18 trous enregistrés ; si des coups n'avaient pas été trouvés, il y en avait plus/);
+  assert.equal(await page.textContent("#puGo"), "Confirme d'abord le nombre de coups");
+  const [choix] = await Promise.all([page.waitForEvent("filechooser", { timeout: 1500 }).catch(() => null), page.click("#puGo")]);
+  assert.equal(choix, null, "la photo ne doit pas s'ouvrir avant la confirmation");
+  const [choixG] = await Promise.all([page.waitForEvent("filechooser", { timeout: 1500 }).catch(() => null), page.click("#puGal")]);
+  assert.equal(choixG, null);
+  await page.click("#puNb");
+  assert.equal(await page.textContent("#puGo"), "📷 Photographier la cible");
+  assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem("c50_mode") || "{}").coups), 18);
+  // nombre repris de la dernière cible en photo unique : pas de confirmation
+  await page.reload(); await appliPrete(page);
+  assert.equal(await page.textContent("#puNb"), "18");
+  assert.match(await page.textContent("#puNote") || "", /^Repris de ta dernière cible/);
+  assert.equal(await page.textContent("#puGo"), "📷 Photographier la cible");
+  // confirmation aussi par − / +
+  await page.evaluate(() => localStorage.setItem("c50_mode", JSON.stringify({ mode: "unique" })));
+  await page.reload(); await appliPrete(page);
+  assert.equal(await page.textContent("#puGo"), "Confirme d'abord le nombre de coups");
+  await page.click("#puPlus");
+  assert.equal(await page.textContent("#puNb"), "19");
+  assert.equal(await page.textContent("#puGo"), "📷 Photographier la cible");
+  assert.deepEqual(erreurs, []);
+  await contexte.close();
+});

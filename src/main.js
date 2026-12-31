@@ -9,6 +9,7 @@ import { currentShots, fit, makeSample, resize, setImage, stage, toScreen } from
 import { initStore, loadSettings, renderHistory, today } from "./historique.js";
 import { ecranVerrouille } from "./stand.js";
 import "./partage.js";   // v48 : « Partager cette séance »
+import "./photo-unique.js";   // v63 : une photo à la fin
 import { lvCadrageHtml, lvCrop, lvFindOculaire, lvFrame, lvGray4, lvQualite, lvSetRef, lvShift, lvSon, lvSonEstCoup, lvSonNiveau, lvStack, lvStackN } from "./longue-vue.js";
 
 loadSettings();
