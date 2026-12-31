@@ -12,6 +12,7 @@ import { getCal } from "./calage.js";
 import { avisEnAttente, avisPoint, avisQuestion, currentShots, lot, occupe, repondAvis, surRefresh } from "./interface.js";
 import { oublieProchain } from "./stand.js";
 import { apresEnregistrer } from "./historique.js";
+import { seancesLues } from "./donnees.js";
 
 /** @typedef {{mode: "unique" | "series", coups: number}} ReglageMode */
 /** @returns {ReglageMode} c50_mode relu champ par champ ; illisible ou absent : par séries, sans nombre retenu */
@@ -44,7 +45,7 @@ function appliqueMode(){
   document.body.classList.toggle("pu-unique", unique());
   for (const b of $("puMode").querySelectorAll("button")) b.setAttribute("aria-pressed", String(b.dataset.pu === reglage.mode));
   // nombre retenu repris seulement avant la photo : sur une photo déjà analysée, il fausserait les « non trouvés »
-  if (unique() && state.sample && !nbCoups() && reglage.coups) $type("fShots", HTMLInputElement).value = String(reglage.coups);
+  if (unique() && state.sample && !nbCoups()){ const n = coupsRepris(); if (n.coups){ $type("fShots", HTMLInputElement).value = String(n.coups); $("puNote").textContent = n.d; } }
   maj();
 }
 $("puMode").addEventListener("click", e => {
@@ -60,6 +61,20 @@ $("puMode").addEventListener("click", e => {
   appliqueMode();
 });
 
+/**
+ * Nombre proposé avant la photo : celui de la dernière cible en photo unique, sinon le total des coups de la dernière séance
+ * enregistrée (en séries, toutes les séries de la cible ; les coups non localisés ne sont pas enregistrés, d'où « au moins »).
+ * @returns {{coups: number, d: string}}
+ */
+function coupsRepris(){
+  if (reglage.coups) return {coups: reglage.coups, d: "Repris de ta dernière cible. Sans ce nombre, l'appli ne peut pas dire combien de coups elle n'a pas vus."};
+  const {seances} = seancesLues(ls.lire("c50_seances"));
+  const der = seances.filter(x => !x.tireur).sort((a, b) => (Number(a.createdAt) || 0) - (Number(b.createdAt) || 0) || String(a.date).localeCompare(String(b.date))).pop();
+  const n = der ? Math.min(500, der.shots.length) : 0;
+  if (!der || !n) return {coups: 0, d: "Sans ce nombre, l'appli ne peut pas dire combien de coups elle n'a pas vus."};
+  const ser = Math.max(1, Number(der.series) || 1);
+  return {coups: n, d: `Repris de ta dernière séance (${der.date}${ser > 1 ? `, ${ser} séries, total de la cible` : ""}) : vérifie-le avant la photo.`};
+}
 /** − / + : règle « Coups » de la cible ; après la photo, la détection se relance comme quand on tape le nombre (v51). @param {number} d */
 function pas(d){
   if (occupe()) return;
@@ -67,17 +82,23 @@ function pas(d){
   const n = Math.max(0, Math.min(500, nbCoups() + d));
   f.value = n ? String(n) : "";
   if (n){ reglage.coups = n; garde(); }
-  const avantTrous = state.holes;
   f.dispatchEvent(new Event("input", {bubbles: true}));
-  f.dispatchEvent(new Event("change", {bubbles: true}));
-  // détection relancée (trous remplacés) : le second avis juge les nouveaux trous. Trous gardés (corrigés à la main) : les
-  // réponses déjà données restent.
-  if (!state.sample && state.img && state.holes !== avantTrous){ etatAvis = "aucun"; lanceAvis(true); }
+  f.dispatchEvent(new Event("change", {bubbles: true}));   // relance éventuelle du second avis : écouteur « change » ci-dessous
   maj();
 }
 $("puMoins").addEventListener("click", () => pas(-1));
 $("puPlus").addEventListener("click", () => pas(1));
-$("fShots").addEventListener("change", () => { const n = nbCoups(); if (unique() && n){ reglage.coups = n; garde(); } maj(); });
+/** @type {unknown} trous tels qu'au dernier « Coups » (l'écouteur de src/interface.js, plus ancien, a déjà relancé la détection) */
+let trousVus = null;
+$("fShots").addEventListener("focus", () => { trousVus = state.holes; });
+$("fShots").addEventListener("input", () => { if (trousVus === null) trousVus = state.holes; });
+$("fShots").addEventListener("change", () => {
+  const n = nbCoups(); if (unique() && n){ reglage.coups = n; garde(); }
+  // détection relancée (trous remplacés), au clavier comme par − / + : le second avis juge les nouveaux trous. Trous gardés
+  // (corrigés à la main) : les réponses déjà données restent.
+  if (unique() && !state.sample && state.img && trousVus !== null && state.holes !== trousVus){ etatAvis = "aucun"; lanceAvis(true); }
+  trousVus = null; maj();
+});
 $("puArmeVoir").addEventListener("click", () => { const f = $("fArme"); (f.closest(".card") ?? f).scrollIntoView({block: "start"}); });
 for (const id of /** @type {const} */ (["fArme", "fCal", "fDist", "fTireur"])) $(id).addEventListener("change", () => maj());
 /** Photo (appareil ou galerie) : il faut le nombre de coups, et une cible pas encore enregistrée n'est remplacée qu'au 2e toucher. @param {Event} e */

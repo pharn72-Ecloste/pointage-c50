@@ -448,7 +448,7 @@ réécrire la référence pour faire passer un test, c'est perdre le garde-fou.
 
 - Une photo à la fin (v63, `src/photo-unique.js`, demandé par l'utilisateur le 31/12 après l'essai d'Impact Pro AI, maquette validée) :
   en haut de l'onglet Analyse, « Une photo à la fin | Par séries » (clé `c50_mode` = `{mode, coups}`, ajoutée en v63 ; absente : par
-  séries, comme avant). En photo unique : « Coups tirés sur la cible » en − / +, repris de la dernière cible ; une photo ; le second
+  séries, comme avant). En photo unique : « Coups tirés sur la cible » en − / +, repris de la dernière cible en photo unique, sinon du total des coups de la dernière séance enregistrée (le message le dit) ; total et questions juste sous la photo ; boutons photo de la barre d'outils cachés ; une photo ; le second
   avis se lance seul ; ses questions se posent une à une en plein écran, vue de 24 mm autour du trou ; « Enregistrer » est celui de la
   carte « Enregistrer la séance » ; « Nouvelle cible » demande un second toucher si la cible affichée n'est pas enregistrée. Pas de passage en photo unique pendant une séance de plusieurs séries ou un lot ; le second avis n'est lancé d'office que dans l'onglet Analyse (pas pendant le direct Longue-Vue), une fois par photo et après une détection relancée, jamais après un « Coups » changé sur des trous corrigés à la main. Boutons de série, import par lot et barre Stand cachés ; détection, second avis et score inchangés.
   Le nombre de coups reste demandé : mesuré le 31/12 sur la dernière photo de 10 séances papier du banc (v62), sur les 7 cibles jamais

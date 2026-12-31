@@ -1224,6 +1224,15 @@ test("v63 : une photo à la fin : « Coups » repris, second avis lancé seul, q
   await page.waitForFunction(() => /question du second avis/.test(document.getElementById("puQtxt")?.textContent || ""));
   assert.match(await page.textContent("#puEtat") || "", /^17 trous trouvés sur 20 coups\. 3 non trouvés/);
   assert.equal(await page.textContent("#puTot"), "146 à 177points sur 200");
+  // contrôle du 31/12 : les boutons photo de la barre d'outils ne contournent pas « Coups » ni « Nouvelle cible »
+  assert.equal(await page.isHidden('.stagecard label[for="fileCam"]'), true);
+  assert.equal(await page.isHidden('.stagecard label[for="fileGal"]'), true);
+  // contrôle du 31/12 : « Coups » tapé au clavier relance la détection (trous pas retouchés), puis le second avis
+  await page.fill("#fShots", "19"); await page.locator("#fShots").blur();
+  await page.waitForFunction(() => /question du second avis/.test(document.getElementById("puQtxt")?.textContent || ""), null, { timeout: 120000 });
+  await page.fill("#fShots", "20"); await page.locator("#fShots").blur();
+  await page.waitForFunction(() => /question du second avis/.test(document.getElementById("puQtxt")?.textContent || "") && /sur 20 coups/.test(document.getElementById("puEtat")?.textContent || ""), null, { timeout: 120000 });
+  assert.match(await page.textContent("#puEtat") || "", /^17 trous trouvés sur 20 coups\. 3 non trouvés/);
   await page.click("#puRep");
   assert.equal(await page.isVisible("#puDlg"), true);
   assert.equal(await page.textContent("#puDlgT"), "Question 1 sur 1");
@@ -1241,6 +1250,11 @@ test("v63 : une photo à la fin : « Coups » repris, second avis lancé seul, q
   await page.click('#puMode button[data-pu="series"]');
   assert.equal(await page.isVisible("#bNext"), true);
   assert.equal(await page.isHidden("#puRes"), true);
+  // contrôle du 31/12 : sans nombre retenu en photo unique, « Coups » est repris de la dernière séance enregistrée
+  await page.evaluate(() => localStorage.setItem("c50_mode", JSON.stringify({ mode: "unique" })));
+  await page.reload(); await appliPrete(page);
+  assert.equal(await page.textContent("#puNb"), "18");
+  assert.match(await page.textContent("#puNote") || "", /^Repris de ta dernière séance \(\d{4}-\d{2}-\d{2}\)/);
   assert.deepEqual(erreurs, []);
   await contexte.close();
 });

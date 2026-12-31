@@ -258,7 +258,7 @@ table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
 .pupas output{font:700 56px var(--display);line-height:1;min-width:90px;text-align:center}
 .pugo{display:flex;align-items:center;justify-content:center;gap:10px;min-height:68px;border-radius:14px;background:var(--accent);color:var(--accent-ink);font-size:21px;font-weight:700;cursor:pointer;text-align:center;padding:6px 12px}
 .pugo.off{background:var(--surface-2);color:var(--ink-2);font-size:16px;font-weight:600}
-.pures{display:flex;flex-direction:column;gap:10px;padding:12px;border-top:1px solid var(--line)}
+.pures{display:flex;flex-direction:column;gap:10px;padding:12px;border-bottom:1px solid var(--line)}
 .putot{font:700 46px var(--display);line-height:.95}
 .putot small{display:block;font:500 15px var(--body);color:var(--ink-2);margin-top:4px}
 .puetat{font-size:14px;color:var(--ink-2)}
@@ -275,7 +275,7 @@ table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
 .pudlg canvas{width:100%;max-width:400px;aspect-ratio:1;border-radius:12px;border:1px solid var(--line-2);background:var(--stage);align-self:center}
 .pudlg .q{font-size:17px;font-weight:600}
 .pudlg .pudeux .oui{background:var(--good);border-color:var(--good);color:#06140B}
-.pu-unique #bNext,.pu-unique label[for="fileLot"],.pu-unique #standBar{display:none!important}
+.pu-unique #bNext,.pu-unique label[for="fileLot"],.pu-unique #standBar,.pu-unique .stagecard label[for="fileCam"],.pu-unique .stagecard label[for="fileGal"]{display:none!important}
 @media (max-width:760px){ .pu-unique #view-an{padding-bottom:40px} }
 </style>
 
@@ -349,6 +349,13 @@ table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
           </div>
           <div class="avispop" id="avisPop" role="dialog" aria-label="Second avis" hidden><p id="avisQ"></p><div class="avisrow"><button class="btn primary" id="avisOui">Oui</button><button class="btn" id="avisNon">Non</button></div><button class="avisx" id="avisFerme" aria-label="Fermer la question">✕</button></div>
         </div>
+        <div class="pures" id="puRes" hidden>
+          <div class="putot" id="puTot"></div>
+          <div class="puetat" id="puEtat"></div>
+          <button class="puq" id="puQ"><span class="rond" id="puQn"></span><span id="puQtxt"></span></button>
+          <div class="pudeux"><button class="btn primary" id="puRep">Répondre</button><button class="btn" id="puSave">Enregistrer</button></div>
+          <div class="msg" id="puMsg"></div>
+        </div>
         <div class="toolbar" style="border-top:1px solid var(--line);border-bottom:0">
           <button class="btn" id="bAutoCal">Recaler le visuel</button>
           <button class="btn" id="bDetect">Détecter les impacts</button>
@@ -364,13 +371,6 @@ table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
           <span class="muted" id="nInfo" style="font-family:var(--mono);font-size:12px"></span>
         </div>
         <div class="hint" id="hint"></div>
-        <div class="pures" id="puRes" hidden>
-          <div class="putot" id="puTot"></div>
-          <div class="puetat" id="puEtat"></div>
-          <button class="puq" id="puQ"><span class="rond" id="puQn"></span><span id="puQtxt"></span></button>
-          <div class="pudeux"><button class="btn primary" id="puRep">Répondre</button><button class="btn" id="puSave">Enregistrer</button></div>
-          <div class="msg" id="puMsg"></div>
-        </div>
         <div class="pudlg" id="puDlg" role="dialog" aria-modal="true" aria-labelledby="puDlgT" hidden>
           <div class="in">
             <div class="tete"><span id="puDlgT">Question</span><button class="btn ghost" id="puDlgFerme">Plus tard</button></div>
