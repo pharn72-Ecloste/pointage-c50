@@ -1231,6 +1231,10 @@ test("v63 : une photo à la fin : « Coups » repris, second avis lancé seul, q
   assert.equal(await page.isHidden("#puDlg"), true);
   assert.match(await page.textContent("#puEtat") || "", /^18 trous trouvés sur 20 coups\. 2 non trouvés/);
   assert.equal(await page.textContent("#puTot"), "155 à 176points sur 200");
+  // « Coups » changé après une réponse : trous gardés (corrigés à la main), le second avis n'est pas relancé, la réponse reste
+  await page.click("#puPlus"); await page.click("#puMoins"); await page.waitForTimeout(800);
+  assert.equal(await page.textContent("#puQtxt"), "Le second avis n'a plus de question.");
+  assert.equal(await page.evaluate(() => /** @type {{ holes: unknown[] }} */ (window.__c50?.state).holes.length), 18);
   await page.click("#puSave");
   await page.waitForFunction(() => /Séance enregistrée : 18 impacts/.test(document.getElementById("puMsg")?.textContent || ""));
   // retour au mode par séries : boutons de série de nouveau là

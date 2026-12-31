@@ -9,7 +9,8 @@
 import { $, $type, calMm, ctx2d, distM, ls, nbCoups, state } from "./commun.js";
 import { fourchette } from "./score.js";
 import { getCal } from "./calage.js";
-import { avisEnAttente, avisPoint, avisQuestion, currentShots, occupe, repondAvis, surRefresh } from "./interface.js";
+import { avisEnAttente, avisPoint, avisQuestion, currentShots, lot, occupe, repondAvis, surRefresh } from "./interface.js";
+import { oublieProchain } from "./stand.js";
 import { apresEnregistrer } from "./historique.js";
 
 /** @typedef {{mode: "unique" | "series", coups: number}} ReglageMode */
@@ -31,18 +32,31 @@ const garde = () => { ls.set("c50_mode", reglage); };
 let avisLance = null;
 /** @type {HTMLCanvasElement | null} photo dont l'arrivée a déjà fait défiler l'écran jusqu'à la cible */
 let vue = null;
-let avisEnAttenteDeFin = false;
+/** Second avis des trous affichés : pas lancé, demandé (en attente ou en cours), rendu, ou impossible. */
+/** @type {"aucun" | "attente" | "fait" | "echec"} */ let etatAvis = "aucun";
+/** @type {ReturnType<typeof setTimeout> | undefined} une seule relance en attente, même après plusieurs touchers sur − / + */
+let minuterie;
+/** @type {HTMLCanvasElement | null} photo enregistrée en dernier (« Nouvelle cible » prévient avant d'en remplacer une autre) */
+let enregistree = null;
+let confirmeNouvelle = false;
 
 function appliqueMode(){
   document.body.classList.toggle("pu-unique", unique());
   for (const b of $("puMode").querySelectorAll("button")) b.setAttribute("aria-pressed", String(b.dataset.pu === reglage.mode));
-  if (unique() && !nbCoups() && reglage.coups) $type("fShots", HTMLInputElement).value = String(reglage.coups);
+  // nombre retenu repris seulement avant la photo : sur une photo déjà analysée, il fausserait les « non trouvés »
+  if (unique() && state.sample && !nbCoups() && reglage.coups) $type("fShots", HTMLInputElement).value = String(reglage.coups);
   maj();
 }
 $("puMode").addEventListener("click", e => {
   const b = e.target instanceof Element ? e.target.closest("button") : null;
   if (!b || !b.dataset.pu || occupe()) return;
-  reglage.mode = b.dataset.pu === "unique" ? "unique" : "series"; garde();
+  const vers = b.dataset.pu === "unique" ? "unique" : "series";
+  if (vers === "unique" && !unique() && (lot || (state.curSeries || 0) > 0)){
+    $("hint").innerHTML = "<b>Une photo à la fin :</b> cette séance a plusieurs séries. Enregistre-la ou prends la photo d'une nouvelle cible en mode « Par séries », puis change de mode.";
+    $("hint").scrollIntoView({block: "center"}); return;
+  }
+  if (vers === "unique") oublieProchain();   // un nombre réglé sur la barre Stand (cachée ici) ne doit pas remplacer « Coups »
+  reglage.mode = vers; garde();
   appliqueMode();
 });
 
@@ -53,9 +67,12 @@ function pas(d){
   const n = Math.max(0, Math.min(500, nbCoups() + d));
   f.value = n ? String(n) : "";
   if (n){ reglage.coups = n; garde(); }
+  const avantTrous = state.holes;
   f.dispatchEvent(new Event("input", {bubbles: true}));
   f.dispatchEvent(new Event("change", {bubbles: true}));
-  if (!state.sample && state.img) lanceAvis(true);   // le second avis juge les trous tels qu'ils sont maintenant
+  // détection relancée (trous remplacés) : le second avis juge les nouveaux trous. Trous gardés (corrigés à la main) : les
+  // réponses déjà données restent.
+  if (!state.sample && state.img && state.holes !== avantTrous){ etatAvis = "aucun"; lanceAvis(true); }
   maj();
 }
 $("puMoins").addEventListener("click", () => pas(-1));
@@ -63,21 +80,44 @@ $("puPlus").addEventListener("click", () => pas(1));
 $("fShots").addEventListener("change", () => { const n = nbCoups(); if (unique() && n){ reglage.coups = n; garde(); } maj(); });
 $("puArmeVoir").addEventListener("click", () => { const f = $("fArme"); (f.closest(".card") ?? f).scrollIntoView({block: "start"}); });
 for (const id of /** @type {const} */ (["fArme", "fCal", "fDist", "fTireur"])) $(id).addEventListener("change", () => maj());
-$("puGo").addEventListener("click", e => {
-  if (nbCoups()) return;
-  e.preventDefault();
-  $("puNote").textContent = "Indique d'abord le nombre de coups tirés sur la cible, avec − et +.";
-});
+/** Photo (appareil ou galerie) : il faut le nombre de coups, et une cible pas encore enregistrée n'est remplacée qu'au 2e toucher. @param {Event} e */
+function avantPhotoUnique(e){
+  if (!nbCoups()){ e.preventDefault(); $("puNote").textContent = "Indique d'abord le nombre de coups tirés sur la cible, avec − et +."; return; }
+  if (!state.sample && state.holes.length && state.img !== enregistree && !confirmeNouvelle){
+    e.preventDefault(); confirmeNouvelle = true;
+    $type("puGo", HTMLLabelElement).textContent = "Cible pas enregistrée : touche encore pour en prendre une autre";
+  }
+}
+$("puGo").addEventListener("click", avantPhotoUnique);
+$("puGal").addEventListener("click", avantPhotoUnique);
+$("bDetect").addEventListener("click", () => { if (unique()){ etatAvis = "aucun"; lanceAvis(true); } });
 
 /** Lance le second avis sur la photo affichée, une fois par photo (ou de nouveau si `encore`). @param {boolean} [encore] */
 function lanceAvis(encore){
-  const b = $type("bAvis", HTMLButtonElement);
-  if (!unique() || state.sample || !state.img || (!encore && avisLance === state.img)) return;
+  const b = $type("bAvis", HTMLButtonElement), img = state.img;
+  // onglet Analyse seulement : le direct Longue-Vue passe aussi par setImage, une image toutes les quelques secondes
+  if (!unique() || state.sample || !img || lot || $("view-an").hidden || (!encore && avisLance === img)) return;
   const cal = getCal(); if (!cal || state.calSuspect) return;
-  avisLance = state.img;
-  // après la détection et l'affichage de la photo : le bouton refuse tant qu'une analyse est en cours
-  setTimeout(() => { if (b.disabled || occupe()) { setTimeout(() => lanceAvis(true), 400); return; } avisEnAttenteDeFin = true; b.click(); maj(); }, 60);
+  avisLance = img;
+  clearTimeout(minuterie);
+  let essais = 0;
+  // après la détection et l'affichage : le bouton refuse tant qu'un second avis ou une analyse est en cours ; on attend sa fin
+  const essai = (/** @type {number} */ ms) => { minuterie = setTimeout(() => {
+    if (state.img !== img || !unique()) return;
+    if (b.disabled || occupe()){ if (++essais < 150) essai(400); else { etatAvis = "echec"; maj(); } return; }
+    etatAvis = "attente"; b.click(); maj();
+  }, ms); };
+  etatAvis = "attente"; essai(60);
 }
+// fin du second avis, lue sur son message (le bouton n'est rendu qu'après le dernier rafraîchissement de la page)
+new MutationObserver(() => {
+  if (etatAvis !== "attente") return;
+  const t = $("hint").textContent || "";
+  if (/^Second avis \(/.test(t)) etatAvis = "fait";
+  else if (/^Second avis (indisponible|:)/.test(t) && !/relecture|téléchargement/.test(t)) etatAvis = "echec";
+  else return;
+  maj();
+}).observe($("hint"), {childList: true, characterData: true, subtree: true});
 
 /** Texte « N trous trouvés sur M coups… » et total, d'après la fourchette de l'onglet (cordons et coups non localisés). */
 function maj(){
@@ -88,12 +128,13 @@ function maj(){
   $("puNb").textContent = nS ? String(nS) : "–";
   const go = $type("puGo", HTMLLabelElement);
   go.classList.toggle("off", !nS);
-  go.textContent = !nS ? "Indique d'abord le nombre de coups" : avant ? "📷 Photographier la cible" : "📷 Nouvelle cible";
+  if (!confirmeNouvelle) go.textContent = !nS ? "Indique d'abord le nombre de coups" : avant ? "📷 Photographier la cible" : "📷 Nouvelle cible";
   const cal = $type("fCal", HTMLSelectElement), opt = cal.options[cal.selectedIndex];
   const arme = $type("fArme", HTMLInputElement).value.trim() || "Arme non indiquée", dist = distM();
   $("puArme").textContent = `${arme} · ${(opt?.text || "").split(" · ")[0]}${dist ? ` · ${dist} m` : ""}`;
   if (!apres) return;
-  const shots = currentShots(), n = shots.length, miss = nS ? nS - n : 0;
+  // trous de la série affichée, comme le compteur de l'onglet (une séance en séries ne passe pas en photo unique)
+  const cur = state.curSeries || 0, shots = currentShots().filter((_, i) => (state.holes[i]?.s || 0) === cur), n = shots.length, miss = nS ? nS - n : 0;
   const fo = fourchette(shots, calMm(), Math.max(0, miss));
   const sur = 10 * Math.max(nS, n);
   $("puTot").innerHTML = `${fo.lo !== fo.hi ? `${fo.lo} à ${fo.hi}` : fo.total}<small>points sur ${sur}</small>`;
@@ -104,10 +145,8 @@ function maj(){
   if (miss < 0) etat += ` <b>${pl(-miss, "trou")} de trop</b> : un faux trou s'est peut-être glissé, regarde la photo.`;
   if (fo.doutes.length) etat += ` ${pl(fo.doutes.length, "coup")} près d'un cordon (≈), à trancher à la jauge.`;
   $("puEtat").innerHTML = etat;
-  // le bouton « Second avis » n'est rendu qu'après le dernier rafraîchissement : on suit donc la photo jugée et le message
-  const fait = state.avisImg === state.img, echec = /indisponible|cale d'abord/.test($("hint").textContent || "");
-  if (fait || echec) avisEnAttenteDeFin = false;
-  const q = avisEnAttente().length, enCours = avisEnAttenteDeFin;
+  const fait = etatAvis === "fait", echec = etatAvis === "echec", enCours = etatAvis === "attente";
+  const q = enCours ? 0 : avisEnAttente().length;
   const bq = $type("puQ", HTMLButtonElement);
   bq.classList.toggle("calme", !q);
   $("puQn").textContent = enCours ? "…" : q ? String(q) : fait ? "✓" : "–";
@@ -167,10 +206,13 @@ document.addEventListener("keydown", e => { if (e.key === "Escape" && !$("puDlg"
 $("puSave").addEventListener("click", () => { $("puMsg").className = "msg"; $("puMsg").textContent = ""; $type("bSave", HTMLButtonElement).click(); });
 new MutationObserver(() => { if (!unique()) return; const m = $("saveMsg"); $("puMsg").className = m.className; $("puMsg").textContent = m.textContent; })
   .observe($("saveMsg"), {childList: true, characterData: true, subtree: true, attributes: true, attributeFilter: ["class"]});
-apresEnregistrer.push(() => maj());
+apresEnregistrer.push(() => { enregistree = state.img; maj(); });
 
 surRefresh(() => {
-  if (unique() && !state.sample && state.img && vue !== state.img){ vue = state.img; $("stage").scrollIntoView({block: "start"}); }
+  if (state.img !== vue){
+    vue = state.img; etatAvis = "aucun"; confirmeNouvelle = false; clearTimeout(minuterie);
+    if (unique() && !state.sample && state.img && !$("view-an").hidden) $("stage").scrollIntoView({block: "start"});
+  }
   lanceAvis();
   maj();
 });

@@ -134,6 +134,7 @@ interface ElementsC50 {
   "puDlgQ": HTMLElementTagNameMap["div"];
   "puDlgT": HTMLElementTagNameMap["span"];
   "puEtat": HTMLElementTagNameMap["div"];
+  "puGal": HTMLElementTagNameMap["label"];
   "puGo": HTMLElementTagNameMap["label"];
   "puLab": HTMLElementTagNameMap["div"];
   "puMode": HTMLElementTagNameMap["div"];
